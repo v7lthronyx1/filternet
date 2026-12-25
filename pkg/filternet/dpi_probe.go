@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -409,7 +410,7 @@ func HTTPHostProbe(ctx context.Context, pn *ProbeNet, ip, host string, timeout t
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(timeout))
-	req := fmt.Sprintf("GET / HTTP/1.1\r\nHost: %s\r\nUser-Agent: Mozilla/5.0\r\nConnection: close\r\n\r\n", host)
+	req := fmt.Sprintf("GET / HTTP/1.1\r\nHost: %s\r\nUser-Agent: FilterNet/2.5.1\r\nConnection: close\r\n\r\n", host)
 	if _, err := conn.Write([]byte(req)); err != nil {
 		if isConnReset(err) {
 			res.BlockSig = "TCP_RST_ON_HTTP"
@@ -471,31 +472,32 @@ func RunDPIChecksWithRegion(ctx context.Context, pn *ProbeNet, rc *RegionConfig)
 	}
 	specs := []spec{
 		{"synthetic_hetzner_404", "78.46.170.2", "probe-test-404.pages.dev", "normal"},
-		{"synthetic_vultr_404", "108.61.210.117", "probe-test-404.pages.dev", "normal"},
-		{"synthetic_hetzner_ctrl", "78.46.170.2", "fsn1-speed.hetzner.com", "normal"},
 		{"x_normal", "104.16.132.229", "x.com", "normal"},
-		{"x_ech_grease", "104.16.132.229", "x.com", "ech_grease"},
-		{"x_split_2b", "104.16.132.229", "x.com", "split_2b"},
+		{"do_spaces_normal", "5.101.109.44", "fra1.digitaloceanspaces.com", "normal"},
+		{"synthetic_vultr_404", "108.61.210.117", "probe-test-404.pages.dev", "normal"},
+		{"cloudflare_tls", "104.16.132.229", "cloudflare.com", "normal"},
+		{"synthetic_hetzner_ctrl", "78.46.170.2", "fsn1-speed.hetzner.com", "normal"},
+		{"cf_clean_rec_split_2", "104.16.132.229", "cloudflare.com", "rec_split_2"},
+		{"do_spaces_split_2b", "5.101.109.44", "fra1.digitaloceanspaces.com", "split_2b"},
 		{"x_split_5b", "104.16.132.229", "x.com", "split_5b"},
 		{"x_rec_hdr_split", "104.16.132.229", "x.com", "rec_hdr_split"},
+		{"do_spaces_rec_split_2", "5.101.109.44", "fra1.digitaloceanspaces.com", "rec_split_2"},
+		{"x_split_2b", "104.16.132.229", "x.com", "split_2b"},
 		{"x_rec_split_2", "104.16.132.229", "x.com", "rec_split_2"},
+		{"do_spaces_rec_hdr_split", "5.101.109.44", "fra1.digitaloceanspaces.com", "rec_hdr_split"},
 		{"x_rec_split_5", "104.16.132.229", "x.com", "rec_split_5"},
 		{"x_rec_split_10", "104.16.132.229", "x.com", "rec_split_10"},
+		{"do_spaces_sni_mixed", "5.101.109.44", "fra1.digitaloceanspaces.com", "sni_upper_mixed"},
 		{"x_sni_mixed_case", "104.16.132.229", "x.com", "sni_upper_mixed"},
 		{"x_pad_before_sni", "104.16.132.229", "x.com", "pad_before_sni"},
 		{"x_clean_sni_reality", "104.16.132.229", "x.com", "clean_sni_reality"},
-		{"cf_clean_rec_split_2", "104.16.132.229", "cloudflare.com", "rec_split_2"},
-		{"do_spaces_normal", "5.101.109.44", "fra1.digitaloceanspaces.com", "normal"},
-		{"do_spaces_split_2b", "5.101.109.44", "fra1.digitaloceanspaces.com", "split_2b"},
-		{"do_spaces_rec_split_2", "5.101.109.44", "fra1.digitaloceanspaces.com", "rec_split_2"},
-		{"do_spaces_rec_hdr_split", "5.101.109.44", "fra1.digitaloceanspaces.com", "rec_hdr_split"},
-		{"do_spaces_sni_mixed", "5.101.109.44", "fra1.digitaloceanspaces.com", "sni_upper_mixed"},
-		{"cloudflare_tls", "104.16.132.229", "cloudflare.com", "normal"},
+		{"x_ech_grease", "104.16.132.229", "x.com", "ech_grease"},
 	}
 	out := make(map[string]TLSResult, len(specs))
 	var httpBlk HTTPBlockResult
 	var cfHTTPS HTTPFetchResult
-	sem := make(chan struct{}, 4)
+	sem := make(chan struct{}, 6)
+	var retries atomic.Int32
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 
@@ -504,9 +506,9 @@ func RunDPIChecksWithRegion(ctx context.Context, pn *ProbeNet, rc *RegionConfig)
 		go func(sc spec) {
 			defer wg.Done()
 			sem <- struct{}{}
-			r := RawTLSProbe(ctx, pn, sc.ip, sc.sni, sc.mode, 443, 4500*time.Millisecond)
-			if r.Outcome == "TLS_TIMEOUT" && r.TCPMs > 0 {
-				r = RawTLSProbe(ctx, pn, sc.ip, sc.sni, sc.mode, 443, 5*time.Second)
+			r := RawTLSProbe(ctx, pn, sc.ip, sc.sni, sc.mode, 443, 4*time.Second)
+			if r.Outcome == "TLS_TIMEOUT" && r.TCPMs > 0 && r.TCPMs < 1500 && ctx.Err() == nil && retries.Add(1) <= 2 {
+				r = RawTLSProbe(ctx, pn, sc.ip, sc.sni, sc.mode, 443, 3500*time.Millisecond)
 			}
 			<-sem
 			mu.Lock()
@@ -521,9 +523,9 @@ func RunDPIChecksWithRegion(ctx context.Context, pn *ProbeNet, rc *RegionConfig)
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		httpBlk = HTTPHostProbe(ctx, pn, "78.46.170.2", "probe-test-404.pages.dev", 4500*time.Millisecond, sigs...)
+		httpBlk = HTTPHostProbe(ctx, pn, "78.46.170.2", "probe-test-404.pages.dev", 4*time.Second, sigs...)
 		if !httpBlk.OK && httpBlk.BlockSig == "" {
-			alt := HTTPHostProbe(ctx, pn, "104.16.132.229", "x.com", 4500*time.Millisecond, sigs...)
+			alt := HTTPHostProbe(ctx, pn, "108.61.210.117", "x.com", 4*time.Second, sigs...)
 			if alt.OK || alt.BlockSig != "" {
 				httpBlk = alt
 			}

@@ -19,7 +19,7 @@ const (
 	AppName = "FilterNet"
 	Brand   = "V7lthronyx"
 	Author  = "Aiden Azad"
-	Version = "2.5.0"
+	Version = "2.5.1"
 	RepoURL = "https://github.com/v7lthronyx1/filternet"
 )
 
@@ -170,19 +170,10 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	rep.HTTPSStatus = cfHTTPS
 
 	emitProgress(opts, "cloud", 46, "Testing Fastly POP stall thresholds and cloud reachability")
-	var wg2 sync.WaitGroup
-	wg2.Add(2)
-	go func() {
-		defer wg2.Done()
-		rep.Fastly = RunFastlyChecks(ctx, pn)
-	}()
-	go func() {
-		defer wg2.Done()
-		if !opts.Quick {
-			rep.Cloud = RunCloudChecks(ctx, pn)
-		}
-	}()
-	wg2.Wait()
+	if !opts.Quick {
+		rep.Cloud = RunCloudChecks(ctx, pn)
+	}
+	rep.Fastly = RunFastlyChecks(ctx, pn)
 
 	emitProgress(opts, "speedtest", 62, "Benchmarking Domestic vs International latency and throughput")
 

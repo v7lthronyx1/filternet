@@ -101,7 +101,7 @@ func TestMetadataAndBranding(t *testing.T) {
 	if Author != "Aiden Azad" {
 		t.Fatalf("unexpected Author: %s", Author)
 	}
-	if Version != "2.5.0" {
+	if Version != "2.5.1" {
 		t.Fatalf("unexpected Version: %s", Version)
 	}
 	if RepoURL != "https://github.com/v7lthronyx1/filternet" {
@@ -854,5 +854,207 @@ func TestAggressiveDPIModesAndPlaybook(t *testing.T) {
 	cleanSum := BuildDiagnosisSummary(cleanVPNRep)
 	if cleanSum.RootCauseVerdict != "CLEAN_UNFILTERED_CONNECTION" || cleanSum.HealthScore != 100 || cleanSum.SNIResetConfirmed || cleanSum.HTTPSRRStripped {
 		t.Fatalf("expected clean verdict without false positive on clean VPN, got: %+v", cleanSum)
+	}
+}
+
+func TestOpenNetworkHTTP403AndAntiFragConsistency(t *testing.T) {
+	http403Clean := &Report{
+		App:     AppName,
+		Brand:   Brand,
+		Author:  Author,
+		Version: Version,
+		RepoURL: RepoURL,
+		Lang:    "en",
+		Protocols: ProtocolSuite{
+			PortQuiz443:   PortCheckResult{OK: true},
+			PortQuiz2083:  PortCheckResult{OK: true},
+			PortQuiz8443:  PortCheckResult{OK: true},
+			PortQuiz51820: PortCheckResult{OK: true},
+			DoTAdGuard:    DoTCheckResult{TCP: true, TLSOK: true},
+			DoQAdGuard853: QUICCheckResult{OK: true, Bytes: 136},
+			QUICCF443:     QUICCheckResult{OK: true, Bytes: 1200},
+			DoHIP1111:     DoHCheckResult{OK: true, HTTPCode: 200},
+			DoHDomainCF:   DoHCheckResult{OK: true, HTTPCode: 200},
+		},
+		DPI: map[string]TLSResult{
+			"synthetic_hetzner_404":  {OK: false, Outcome: "EOF_CLOSE"},
+			"synthetic_vultr_404":    {OK: false, Outcome: "EOF_CLOSE"},
+			"synthetic_hetzner_ctrl": {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"x_normal":               {OK: true, Outcome: "TLS_SERVER_HELLO"},
+		},
+		HTTPBlock: HTTPBlockResult{OK: true, Status: 403, BlockSig: "HTTP_403"},
+	}
+	http403Sum := BuildDiagnosisSummary(http403Clean)
+	http403Clean.Summary = http403Sum
+	if http403Sum.RootCauseVerdict != "CLEAN_UNFILTERED_CONNECTION" || http403Sum.HealthScore != 100 || len(http403Sum.DPIFingerprint) != 0 {
+		t.Fatalf("plain HTTP 403 triggered false filtering verdict: %+v", http403Sum)
+	}
+	html403, err := RenderHTMLBytes(http403Clean)
+	if err != nil {
+		t.Fatalf("RenderHTMLBytes(http403Clean): %v", err)
+	}
+	if !strings.Contains(string(html403), "HTTP_403 (ORIGIN)") {
+		t.Fatalf("expected non-ISP HTTP_403 origin status label in HTML")
+	}
+
+	ispBlockRep := &Report{
+		Protocols: ProtocolSuite{
+			PortQuiz443:   PortCheckResult{OK: true},
+			PortQuiz2083:  PortCheckResult{OK: true},
+			PortQuiz8443:  PortCheckResult{OK: true},
+			PortQuiz51820: PortCheckResult{OK: true},
+			DoTAdGuard:    DoTCheckResult{TCP: true, TLSOK: true},
+			DoQAdGuard853: QUICCheckResult{OK: true, Bytes: 136},
+			QUICCF443:     QUICCheckResult{OK: true, Bytes: 1200},
+			DoHIP1111:     DoHCheckResult{OK: true, HTTPCode: 200},
+			DoHDomainCF:   DoHCheckResult{OK: true, HTTPCode: 200},
+		},
+		HTTPBlock: HTTPBlockResult{OK: true, Status: 302, BlockSig: "ISP_HTTP_BLOCKPAGE_ZMN"},
+	}
+	ispBlockSum := BuildDiagnosisSummary(ispBlockRep)
+	if ispBlockSum.RootCauseVerdict != "ISP_CORE_FILTERING_CONFIRMED" || ispBlockSum.HealthScore != 80 {
+		t.Fatalf("expected ISP_CORE_FILTERING_CONFIRMED with health 80 on ZMN blockpage, got: %+v", ispBlockSum)
+	}
+	foundZMN := false
+	for _, fp := range ispBlockSum.DPIFingerprint {
+		if fp == "ISP_HTTP_BLOCKPAGE_ZMN" {
+			foundZMN = true
+			break
+		}
+	}
+	if !foundZMN {
+		t.Fatalf("expected ISP_HTTP_BLOCKPAGE_ZMN in DPIFingerprint, got: %+v", ispBlockSum.DPIFingerprint)
+	}
+
+	antiFragWorkingX := &Report{
+		Protocols: ProtocolSuite{
+			PortQuiz443:   PortCheckResult{OK: true},
+			PortQuiz2083:  PortCheckResult{OK: true},
+			PortQuiz8443:  PortCheckResult{OK: true},
+			PortQuiz51820: PortCheckResult{OK: true},
+			DoTAdGuard:    DoTCheckResult{TCP: true, TLSOK: true},
+			DoQAdGuard853: QUICCheckResult{OK: true, Bytes: 136},
+			QUICCF443:     QUICCheckResult{OK: true, Bytes: 1200},
+			DoHIP1111:     DoHCheckResult{OK: true, HTTPCode: 200},
+			DoHDomainCF:   DoHCheckResult{OK: true, HTTPCode: 200},
+		},
+		DPI: map[string]TLSResult{
+			"cloudflare_tls":         {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"cf_clean_rec_split_2":   {OK: false, Outcome: "TCP_RST_INJECTED"},
+			"x_normal":               {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"x_split_5b":             {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"synthetic_hetzner_404":  {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"synthetic_vultr_404":    {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"synthetic_hetzner_ctrl": {OK: true, Outcome: "TLS_SERVER_HELLO"},
+		},
+	}
+	afSum := BuildDiagnosisSummary(antiFragWorkingX)
+	if !afSum.AntiFragTrapDetected || afSum.SNIResetConfirmed || afSum.BestEvasionMethod != "tls_header_micro_split" || afSum.RecommendedFragment != "tlshello,1-5,5-15" {
+		t.Fatalf("unexpected anti-frag summary with working x_normal: %+v", afSum)
+	}
+	afFindings := strings.Join(afSum.FindingsEN, "\n")
+	if strings.Contains(afFindings, "none_needed") || strings.Contains(afFindings, "Dual-server synthetic 404 trap") {
+		t.Fatalf("contradictory finding text produced: %s", afFindings)
+	}
+
+	sniResetOnly := &Report{
+		Protocols: ProtocolSuite{
+			PortQuiz443:   PortCheckResult{OK: true},
+			PortQuiz2083:  PortCheckResult{OK: true},
+			PortQuiz8443:  PortCheckResult{OK: true},
+			PortQuiz51820: PortCheckResult{OK: true},
+		},
+		DPI: map[string]TLSResult{
+			"x_normal":               {OK: false, Outcome: "TCP_RST_INJECTED"},
+			"x_split_5b":             {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"synthetic_hetzner_404":  {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"synthetic_vultr_404":    {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"synthetic_hetzner_ctrl": {OK: true, Outcome: "TLS_SERVER_HELLO"},
+		},
+	}
+	sniSum := BuildDiagnosisSummary(sniResetOnly)
+	if !sniSum.SNIResetConfirmed {
+		t.Fatalf("expected SNIResetConfirmed on x_normal TCP_RST_INJECTED")
+	}
+	sniFindings := strings.Join(sniSum.FindingsEN, "\n")
+	if !strings.Contains(sniFindings, "Active mid-path TCP RST injection") || strings.Contains(sniFindings, "Dual-server synthetic 404 trap") {
+		t.Fatalf("unexpected SNI reset finding text when synthetic probes passed: %s", sniFindings)
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	reqCh := make(chan string, 1)
+	go func() {
+		c, aErr := ln.Accept()
+		if aErr != nil {
+			reqCh <- ""
+			return
+		}
+		defer c.Close()
+		buf := make([]byte, 2048)
+		n, _ := c.Read(buf)
+		reqCh <- string(buf[:n])
+		_, _ = c.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"))
+	}()
+	pn, err := NewProbeNet("", "127.0.0.1", nil, func(ctx context.Context, _, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", ln.Addr().String())
+	})
+	if err != nil {
+		t.Fatalf("NewProbeNet: %v", err)
+	}
+	dctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	httpRes := HTTPHostProbe(dctx, pn, "78.46.170.2", "probe-test-404.pages.dev", 2*time.Second)
+	gotReq := <-reqCh
+	if !httpRes.OK || httpRes.Status != 200 || httpRes.BlockSig != "" {
+		t.Fatalf("unexpected HTTPHostProbe result: %+v", httpRes)
+	}
+	if !strings.Contains(gotReq, "User-Agent: FilterNet/") || strings.Contains(gotReq, "User-Agent: Mozilla/5.0\r\n") {
+		t.Fatalf("unexpected User-Agent in HTTPHostProbe request: %q", gotReq)
+	}
+
+	transientDoTimeout := &Report{
+		Protocols: ProtocolSuite{
+			PortQuiz443:   PortCheckResult{OK: true},
+			PortQuiz2083:  PortCheckResult{OK: true},
+			PortQuiz8443:  PortCheckResult{OK: true},
+			PortQuiz51820: PortCheckResult{OK: true},
+			DoTAdGuard:    DoTCheckResult{TCP: true, TLSOK: true},
+			DoQAdGuard853: QUICCheckResult{OK: true, Bytes: 136},
+			QUICCF443:     QUICCheckResult{OK: true, Bytes: 1200},
+			DoHIP1111:     DoHCheckResult{OK: true, HTTPCode: 200},
+			DoHDomainCF:   DoHCheckResult{OK: true, HTTPCode: 200},
+		},
+		DPI: map[string]TLSResult{
+			"synthetic_hetzner_404":  {OK: false, Outcome: "EOF_CLOSE"},
+			"synthetic_vultr_404":    {OK: false, Outcome: "EOF_CLOSE"},
+			"synthetic_hetzner_ctrl": {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"x_normal":               {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"do_spaces_normal":       {OK: false, Outcome: "TCP_TIMEOUT"},
+		},
+	}
+	doTimeoutSum := BuildDiagnosisSummary(transientDoTimeout)
+	if doTimeoutSum.SNIResetConfirmed || doTimeoutSum.RootCauseVerdict != "CLEAN_UNFILTERED_CONNECTION" || doTimeoutSum.HealthScore != 100 {
+		t.Fatalf("transient do_spaces TCP_TIMEOUT caused false filtering verdict: %+v", doTimeoutSum)
+	}
+
+	transientDoEOF := &Report{
+		Protocols: transientDoTimeout.Protocols,
+		DPI: map[string]TLSResult{
+			"synthetic_hetzner_404":  {OK: false, Outcome: "EOF_CLOSE"},
+			"synthetic_vultr_404":    {OK: false, Outcome: "EOF_CLOSE"},
+			"synthetic_hetzner_ctrl": {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"x_normal":               {OK: true, Outcome: "TLS_SERVER_HELLO"},
+			"do_spaces_normal":       {OK: false, Outcome: "EOF_CLOSE"},
+			"do_spaces_sni_mixed":    {OK: true, Outcome: "TLS_SERVER_HELLO"},
+		},
+	}
+	doEOFSum := BuildDiagnosisSummary(transientDoEOF)
+	if doEOFSum.CaseSensitiveSNIFilter || doEOFSum.SNIResetConfirmed || doEOFSum.RootCauseVerdict != "CLEAN_UNFILTERED_CONNECTION" || doEOFSum.HealthScore != 100 || len(doEOFSum.DPIFingerprint) != 0 {
+		t.Fatalf("transient do_spaces EOF_CLOSE caused false CaseSensitiveSNIFilter or unhealthy verdict: %+v", doEOFSum)
 	}
 }

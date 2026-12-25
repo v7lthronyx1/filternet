@@ -201,7 +201,7 @@ def http_host_probe(ip, host, source_ip=None, timeout=2.5, bind_iface=None):
         s.settimeout(timeout)
         bind_socket(s, source_ip=source_ip, bind_iface=bind_iface)
         s.connect((ip, 80))
-        req = f"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0\r\nConnection: close\r\n\r\n".encode("ascii")
+        req = f"GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: FilterNet/2.5.1\r\nConnection: close\r\n\r\n".encode("ascii")
         s.sendall(req)
         raw = s.recv(4096).decode("latin1", "replace")
         first = raw.split("\r\n", 1)[0]

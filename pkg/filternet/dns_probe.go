@@ -330,7 +330,7 @@ func RunDNSChecks(ctx context.Context, pn *ProbeNet, extra ...DNSProbeSpec) map[
 		})
 	}
 	out := make(map[string]DNSResult, len(specs))
-	sem := make(chan struct{}, 4)
+	sem := make(chan struct{}, 6)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, s := range specs {

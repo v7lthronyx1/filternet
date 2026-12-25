@@ -127,18 +127,22 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 		sum.AltPortsBlocked = true
 	}
 
-	d := rep.DPI
+	var d map[string]TLSResult
+	d = rep.DPI
+	synTrapConfirmed := false
 	if d != nil {
 		synH := d["synthetic_hetzner_404"]
 		synV := d["synthetic_vultr_404"]
 		synActiveInject := synH.Outcome == "TCP_RST_INJECTED" || strings.HasPrefix(synH.Outcome, "RAW_HTTP_") ||
 			synV.Outcome == "TCP_RST_INJECTED" || strings.HasPrefix(synV.Outcome, "RAW_HTTP_")
 		synCorroboratedDrop := !synH.OK && d["synthetic_hetzner_ctrl"].OK &&
-			(!d["x_normal"].OK || (d["do_spaces_normal"].Outcome != "" && !d["do_spaces_normal"].OK))
-		if synActiveInject || synCorroboratedDrop ||
+			((!d["x_normal"].OK && d["x_normal"].Outcome != "" && d["x_normal"].Outcome != "TCP_TIMEOUT") ||
+				d["do_spaces_normal"].Outcome == "TCP_RST_INJECTED" ||
+				strings.HasPrefix(d["do_spaces_normal"].Outcome, "RAW_HTTP_"))
+		synTrapConfirmed = synActiveInject || synCorroboratedDrop
+		if synTrapConfirmed ||
 			d["x_normal"].Outcome == "TCP_RST_INJECTED" ||
-			d["x_rec_split_2"].Outcome == "TCP_RST_INJECTED" ||
-			d["cf_clean_rec_split_2"].Outcome == "TCP_RST_INJECTED" {
+			d["x_rec_split_2"].Outcome == "TCP_RST_INJECTED" {
 			sum.SNIResetConfirmed = true
 		}
 		for _, dr := range d {
@@ -160,8 +164,8 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 				(d["x_split_5b"].OK || d["x_rec_hdr_split"].OK || d["x_rec_split_10"].OK)) {
 			sum.AntiFragTrapDetected = true
 		}
-		if (!d["x_normal"].OK && d["x_sni_mixed_case"].OK) ||
-			(!d["do_spaces_normal"].OK && d["do_spaces_sni_mixed"].OK) {
+		if (isActiveDPIOutcome(d["x_normal"].Outcome) && d["x_sni_mixed_case"].OK) ||
+			(isActiveDPIOutcome(d["do_spaces_normal"].Outcome) && d["do_spaces_sni_mixed"].OK) {
 			sum.CaseSensitiveSNIFilter = true
 		}
 
@@ -210,6 +214,17 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 				sum.RecommendedFragment = "tlshello,1-5,5-15"
 			} else {
 				sum.BestEvasionMethod = "reality_xhttp_recommended"
+				sum.RecommendedFragment = "tlshello,1-5,5-15"
+			}
+		} else if sum.AntiFragTrapDetected {
+			if d["x_rec_hdr_split"].OK || d["x_split_5b"].OK {
+				sum.BestEvasionMethod = "tls_header_micro_split"
+				sum.RecommendedFragment = "tlshello,1-5,5-15"
+			} else if d["x_rec_split_10"].OK {
+				sum.BestEvasionMethod = "tls_micro_record_10"
+				sum.RecommendedFragment = "tlshello,10-20,10-20"
+			} else {
+				sum.BestEvasionMethod = "tls_header_micro_split"
 				sum.RecommendedFragment = "tlshello,1-5,5-15"
 			}
 		}
@@ -261,7 +276,8 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 	if sum.DomainDoHBlocked {
 		penalty += 10
 	}
-	if rep.HTTPBlock.BlockSig != "" {
+	httpBlockConfirmed := isConfirmedHTTPBlockSig(rep.HTTPBlock.BlockSig)
+	if httpBlockConfirmed {
 		sum.DPIFingerprint = append(sum.DPIFingerprint, rep.HTTPBlock.BlockSig)
 	}
 	if sum.InlineHTTP302Injected {
@@ -294,7 +310,7 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 
 	if sum.SNIResetConfirmed {
 		penalty += 20
-	} else if sum.InlineHTTP302Injected || rep.HTTPBlock.BlockSig != "" {
+	} else if sum.InlineHTTP302Injected || sum.AntiFragTrapDetected || httpBlockConfirmed {
 		penalty += 20
 	}
 	if sum.AltPortsBlocked {
@@ -330,7 +346,7 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 		sum.RootCauseVerdict = "LOCAL_LINK_OR_SIGNAL_WEAK"
 	} else if !st.DomesticTier.OK && st.DomesticTier.Sent > 0 && st.DomesticTier.LossPct >= 40 {
 		sum.RootCauseVerdict = "DOMESTIC_BACKBONE_CONGESTED"
-	} else if sum.DNSSpoofed || sum.SNIResetConfirmed || sum.InlineHTTP302Injected || sum.AntiFragTrapDetected || rep.HTTPBlock.BlockSig != "" || sum.QUICBlocked || sum.FastlyStalledCount > 0 {
+	} else if sum.DNSSpoofed || sum.SNIResetConfirmed || sum.InlineHTTP302Injected || sum.AntiFragTrapDetected || httpBlockConfirmed || sum.QUICBlocked || sum.FastlyStalledCount > 0 {
 		sum.RootCauseVerdict = "ISP_CORE_FILTERING_CONFIRMED"
 	} else if st.DownloadRatio >= 3.0 {
 		sum.RootCauseVerdict = "INTERNATIONAL_THROTTLING_SEVERE"
@@ -338,7 +354,7 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 		sum.RootCauseVerdict = "CLEAN_UNFILTERED_CONNECTION"
 	}
 
-	if sum.QUICBlocked || sum.SNIResetConfirmed || sum.InlineHTTP302Injected {
+	if sum.QUICBlocked || sum.SNIResetConfirmed || sum.InlineHTTP302Injected || sum.AntiFragTrapDetected {
 		sum.RecommendedProtocols = []string{"vless-reality-xhttp", "vless-reality-vision", "vless-ws-cdn", "trojan-tls"}
 	}
 
@@ -443,12 +459,22 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 		sum.FindingsFA = append(sum.FindingsFA, fmt.Sprintf("سامانه DPI به‌جای ریست ساده، ریدایرکت جعلی HTTP 302 را مستقیماً داخل سوکت TLS پورت 443 تزریق می‌کند؛ روش %s از آن عبور می‌کند.", sum.BestEvasionMethod))
 	}
 	if sum.SNIResetConfirmed {
-		if sum.BestEvasionMethod != "none_needed" {
-			sum.FindingsEN = append(sum.FindingsEN, fmt.Sprintf("Dual-server synthetic 404 trap confirmed mid-path SNI interception; %s bypasses interception.", sum.BestEvasionMethod))
-			sum.FindingsFA = append(sum.FindingsFA, fmt.Sprintf("آزمون دو-سروری SNI مصنوعی تزریق میان‌راه را تایید کرد؛ روش %s برای دور زدن موثر است.", sum.BestEvasionMethod))
+		if synTrapConfirmed {
+			if sum.BestEvasionMethod != "none_needed" {
+				sum.FindingsEN = append(sum.FindingsEN, fmt.Sprintf("Dual-server synthetic 404 trap confirmed mid-path SNI interception; %s bypasses interception.", sum.BestEvasionMethod))
+				sum.FindingsFA = append(sum.FindingsFA, fmt.Sprintf("آزمون دو-سروری SNI مصنوعی تزریق میان‌راه را تایید کرد؛ روش %s برای دور زدن موثر است.", sum.BestEvasionMethod))
+			} else {
+				sum.FindingsEN = append(sum.FindingsEN, "Dual-server synthetic 404 trap confirmed mid-path SNI interception.")
+				sum.FindingsFA = append(sum.FindingsFA, "آزمون دو-سروری SNI مصنوعی تزریق میان‌راه را تایید کرد.")
+			}
 		} else {
-			sum.FindingsEN = append(sum.FindingsEN, "Dual-server synthetic 404 trap confirmed mid-path SNI interception.")
-			sum.FindingsFA = append(sum.FindingsFA, "آزمون دو-سروری SNI مصنوعی تزریق میان‌راه را تایید کرد.")
+			if sum.BestEvasionMethod != "none_needed" {
+				sum.FindingsEN = append(sum.FindingsEN, fmt.Sprintf("Active mid-path TCP RST injection confirmed on TLS SNI probes; %s bypasses interception.", sum.BestEvasionMethod))
+				sum.FindingsFA = append(sum.FindingsFA, fmt.Sprintf("تزریق فعال TCP RST میان‌راه روی پروب‌های TLS SNI تایید شد؛ روش %s برای دور زدن موثر است.", sum.BestEvasionMethod))
+			} else {
+				sum.FindingsEN = append(sum.FindingsEN, "Active mid-path TCP RST injection confirmed on TLS SNI probes.")
+				sum.FindingsFA = append(sum.FindingsFA, "تزریق فعال TCP RST میان‌راه روی پروب‌های TLS SNI تایید شد.")
+			}
 		}
 	}
 	if sum.FastlyStalledCount > 0 {
@@ -468,6 +494,14 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 
 	buildAggressivePlaybook(&sum, rep, d, cleanTCP53Servers)
 	return sum
+}
+
+func isConfirmedHTTPBlockSig(sig string) bool {
+	return strings.HasPrefix(sig, "ISP_HTTP_BLOCKPAGE") || sig == "TCP_RST_ON_HTTP"
+}
+
+func isActiveDPIOutcome(outcome string) bool {
+	return outcome == "TCP_RST_INJECTED" || strings.HasPrefix(outcome, "RAW_HTTP_")
 }
 
 func buildAggressivePlaybook(sum *DiagnosisSummary, rep *Report, d map[string]TLSResult, cleanTCP53 []string) {

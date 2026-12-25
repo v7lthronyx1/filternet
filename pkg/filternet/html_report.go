@@ -131,12 +131,17 @@ func buildHTMLViewData(rep *Report) htmlViewData {
 		}
 	}
 	if rep.HTTPBlock.BlockSig != "" || rep.HTTPBlock.Status != 0 {
+		httpBlocked := isConfirmedHTTPBlockSig(rep.HTTPBlock.BlockSig)
+		statusText := nonEmpty(rep.HTTPBlock.BlockSig, "CLEAN")
+		if rep.HTTPBlock.BlockSig != "" && !httpBlocked {
+			statusText = rep.HTTPBlock.BlockSig + " (ORIGIN)"
+		}
 		dpiRows = append(dpiRows, htmlRow{
 			Key:    "http_80_blockpage_check",
 			ValA:   "TCP/80",
 			ValB:   fmt.Sprintf("HTTP %d", rep.HTTPBlock.Status),
-			Status: nonEmpty(rep.HTTPBlock.BlockSig, "CLEAN"),
-			OK:     rep.HTTPBlock.BlockSig == "",
+			Status: statusText,
+			OK:     !httpBlocked,
 		})
 	}
 	dpiRows = append(dpiRows, htmlRow{
