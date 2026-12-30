@@ -2,7 +2,7 @@
   <img src="docs/images/filternet_logo.svg" alt="FilterNet Logo" width="124" height="124">
 </p>
 
-<h1 align="center">FilterNet v3.0.1 (فیلترنت)</h1>
+<h1 align="center">FilterNet v3.0.2 (فیلترنت)</h1>
 
 <p align="center">
   <strong>Cross-Platform Glassmorphism Desktop Studio (Windows, Linux, macOS) · Multi-Panel Server Auto-Tuner (3x-ui / Marzban / Marzneshin / PasarGuard / Hiddify / VPS SSH) · Subscription &amp; WireGuard Optimizer · Zero-Dependency Go &amp; Python Censorship Forensics</strong>
@@ -38,8 +38,9 @@
 
 ## English Guide
 
-### What Is New in FilterNet v3.0.1 / v3.0.0?
+### What Is New in FilterNet v3.0.2 / v3.0.1 / v3.0.0?
 
+- **`v3.0.2` Hiddify Alignment:** Marks unmeasured local gateways (`NotMeasured: true`, e.g. Android/iOS or when `ping` is unavailable) explicitly in `LatencyTier` and HTML/Studio reports (`NOT MEASURED` instead of `ISSUE` + `0.0% loss`), suppresses `ISP_ACCESS_HOP_LOSS_DEGRADATION` when Tier 1 was not measured, and emits Hiddify's real `HiddifyOptions` JSON keys (`remote-dns-address`, `direct-dns-address`, `block-quic`, `tls-tricks`, `mux`) in `BuildHiddifySnippetJSON`.
 - **`v3.0.1` Hotfix (Fixes [#3](https://github.com/v7lthronyx1/filternet/issues/3)):** Native **Windows** (`iphlpapi.dll` `GetIpForwardTable` / `GetBestRoute` + `route print` fallback) and **macOS** (`route -n get`) default gateway detection, multi-port (`80`/`443`/`53`) + ICMP `ping` Tier-1 fallback, Windows `WSAECONNREFUSED` handling, and removal of the false `127.0.0.1:80` loopback probe.
 
 1. **Cross-Platform Pure-Go Desktop Studio (`cmd/filternet-desktop` & `filternet-go gui`):**

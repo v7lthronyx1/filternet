@@ -28,8 +28,20 @@ type LatencyTier struct {
 	LossPct   float64   `json:"loss_pct"`
 	Sent      int       `json:"sent"`
 	Received  int       `json:"received"`
-	OK        bool      `json:"ok"`
-	Err       string    `json:"err,omitempty"`
+	OK          bool      `json:"ok"`
+	NotMeasured bool      `json:"not_measured,omitempty"`
+	Err         string    `json:"err,omitempty"`
+}
+
+func IsGatewayMeasured(t LatencyTier) bool {
+	if t.NotMeasured || t.Sent <= 0 {
+		return false
+	}
+	target := strings.TrimSpace(t.Target)
+	if target == "" || strings.HasPrefix(target, "127.") || strings.HasPrefix(strings.ToLower(target), "not measured") {
+		return false
+	}
+	return true
 }
 
 type SpeedtestSide struct {
@@ -635,9 +647,12 @@ func MeasureICMPPingBurst(ctx context.Context, pn *ProbeNet, label, ip string, c
 	}
 	pingBin, err := exec.LookPath("ping")
 	if err != nil {
-		tier.LossPct = 100.0
-		tier.Err = "ping binary not found"
-		return tier
+		return LatencyTier{
+			Label:       label,
+			Target:      "not measured (ping unavailable)",
+			NotMeasured: true,
+			Err:         "ping binary not found",
+		}
 	}
 	timeoutMs := int(timeout.Milliseconds())
 	if timeoutMs < 200 {
@@ -687,8 +702,9 @@ func MeasureLocalGateway(ctx context.Context, pn *ProbeNet, gw string, redact bo
 	gwIP := net.ParseIP(gw)
 	if gw == "" || !isValidGatewayIP(gwIP, nil) {
 		return LatencyTier{
-			Label: "Local Gateway",
-			Err:   "gateway unavailable",
+			Label:       "Local Gateway",
+			Target:      "not measured (gateway unknown)",
+			NotMeasured: true,
 		}
 	}
 	chosenPort := 0
@@ -721,6 +737,13 @@ func MeasureLocalGateway(ctx context.Context, pn *ProbeNet, gw string, redact bo
 			return tier
 		}
 		if chosenPort == 0 {
+			if icmp.NotMeasured {
+				return LatencyTier{
+					Label:       "Local Gateway",
+					Target:      "not measured (gateway silent, ping unavailable)",
+					NotMeasured: true,
+				}
+			}
 			tier = icmp
 			if redact {
 				tier.Target = RedactIP(gw) + " (ICMP)"

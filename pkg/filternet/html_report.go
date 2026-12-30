@@ -146,6 +146,7 @@ type htmlViewData struct {
 	IPv6OK            bool
 	WSStatusLabel     string
 	WSOK              bool
+	GatewayMeasured   bool
 }
 
 func RenderHTMLBytes(rep *Report) ([]byte, error) {
@@ -474,6 +475,7 @@ func buildHTMLViewData(rep *Report) htmlViewData {
 		IPv6OK:            p.IPv6Check.Reachable,
 		WSStatusLabel:     wsLabel,
 		WSOK:              p.WSUpgradeCF.OK,
+		GatewayMeasured:   IsGatewayMeasured(rep.Speedtest.LocalGateway),
 	}
 }
 
@@ -1401,12 +1403,17 @@ th {
     <div class="card" style="margin-bottom:0;">
       <div class="card-title">
         <span data-fa="لایه ۱: مودم / آنتن و گیت‌وی" data-en="Tier 1: Local Gateway"></span>
-        {{if .Report.Speedtest.LocalGateway.OK}}<span class="badge badge-ok">OK</span>{{else}}<span class="badge badge-bad">ISSUE</span>{{end}}
+        {{if not .GatewayMeasured}}<span class="badge badge-info" dir="ltr" data-fa="اندازه‌گیری نشد" data-en="NOT MEASURED"></span>{{else if .Report.Speedtest.LocalGateway.OK}}<span class="badge badge-ok" dir="ltr">OK</span>{{else}}<span class="badge badge-bad" dir="ltr">ISSUE</span>{{end}}
       </div>
+      {{if not .GatewayMeasured}}
+      <div class="metric-big mono" dir="ltr">—</div>
+      <div class="muted" style="margin-top:6px;"><span class="t-fa">گیت‌وی محلی توسط سیستم‌عامل گزارش نشد</span><span class="t-en" style="display:none;">Local router/gateway not exposed by OS</span></div>
+      {{else}}
       <div class="metric-big mono" dir="ltr">{{printf "%.1f" .Report.Speedtest.LocalGateway.LossPct}}% loss</div>
       <div class="muted mono meta-ltr" dir="ltr" style="margin-top:6px;">
         {{.Report.Speedtest.LocalGateway.Target}} · p50={{printf "%.1f" .Report.Speedtest.LocalGateway.MedianMs}} ms · jitter={{printf "%.1f" .Report.Speedtest.LocalGateway.JitterMs}} ms
       </div>
+      {{end}}
     </div>
     <div class="card" style="margin-bottom:0;">
       <div class="card-title">
@@ -1524,7 +1531,7 @@ th {
     </ol>
     <div class="tab-bar">
       <div class="tabs">
-        <button class="btn btn-active" onclick="showTab('hiddify', this)">Hiddify / Sing-box JSON</button>
+        <button class="btn btn-active" onclick="showTab('hiddify', this)">Hiddify Config JSON</button>
         <button class="btn" onclick="showTab('xray', this)">Xray / V2RayN JSON</button>
         <button class="btn" onclick="showTab('summary', this)" data-fa="خلاصه اشتراک‌گذاری (بدون IP)" data-en="Share Summary (IP-Free)"></button>
       </div>

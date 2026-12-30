@@ -1341,8 +1341,8 @@ function renderReport() {
     const v = document.getElementById("t" + idx + "-val");
     const sub = document.getElementById("t" + idx + "-sub");
     const loss = Number(tier.loss_pct || 0);
-    if (!tier.sent && !tier.target) {
-      b.textContent = "--"; b.className = "badge"; v.textContent = "--"; sub.textContent = "--"; return;
+    if (tier.not_measured || !tier.sent || !tier.target || String(tier.target).toLowerCase().startsWith("not measured")) {
+      b.textContent = "N/A"; b.className = "badge"; v.textContent = "--"; sub.textContent = tier.target || "not measured"; return;
     }
     const degraded = !tier.ok || loss >= 15;
     b.textContent = degraded ? badLabel : okLabel;

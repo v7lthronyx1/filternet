@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"go/parser"
 	"go/token"
@@ -101,7 +102,7 @@ func TestMetadataAndBranding(t *testing.T) {
 	if Author != "Aiden Azad" {
 		t.Fatalf("unexpected Author: %s", Author)
 	}
-	if Version != "3.0.1" {
+	if Version != "3.0.2" {
 		t.Fatalf("unexpected Version: %s", Version)
 	}
 	if RepoURL != "https://github.com/v7lthronyx1/filternet" {
@@ -1207,8 +1208,22 @@ func TestV26AdvancedDPIProfileDiffBidiAndHTML(t *testing.T) {
 	if advRep.Summary.DPIProfile != "ANTI_FRAG_RST_GUARD" || advRep.Summary.RecommendedFragment != "tlshello,1-5,5-15" {
 		t.Fatalf("unexpected DPI profile or fragment: %+v", advRep.Summary)
 	}
-	if !strings.Contains(BuildHiddifySnippetJSON(advRep.Summary), "tls_fragment_size") {
-		t.Fatalf("Hiddify snippet missing tls_fragment_size")
+	advSnippetRaw := BuildHiddifySnippetJSON(advRep.Summary)
+	var advSnippet map[string]any
+	if err := json.Unmarshal([]byte(advSnippetRaw), &advSnippet); err != nil {
+		t.Fatalf("invalid Hiddify snippet JSON: %v\n%s", err, advSnippetRaw)
+	}
+	tricksMap, ok := advSnippet["tls-tricks"].(map[string]any)
+	if !ok || tricksMap["fragment-size"] != "1-5" || tricksMap["enable-fragment"] != true {
+		t.Fatalf("Hiddify snippet missing real tls-tricks fragment-size: %s", advSnippetRaw)
+	}
+	if advSnippet["remote-dns-address"] == "" || advSnippet["direct-dns-address"] == "" {
+		t.Fatalf("Hiddify snippet missing DNS keys: %s", advSnippetRaw)
+	}
+	for _, oldKey := range []string{"tls_fragment_size", "doh_fallbacks", "loss_resilient_mux", "enable_tls_fragment", "reality_sni", "stack"} {
+		if strings.Contains(advSnippetRaw, oldKey) {
+			t.Fatalf("Hiddify snippet must not contain non-existent key %q: %s", oldKey, advSnippetRaw)
+		}
 	}
 	if !strings.Contains(BuildXrayFragmentJSON(advRep.Summary), "fragment") {
 		t.Fatalf("Xray snippet missing fragment")
@@ -1239,7 +1254,7 @@ func TestV26AdvancedDPIProfileDiffBidiAndHTML(t *testing.T) {
 			t.Fatalf("RenderHTMLBytes(%s): %v", lang, hErr)
 		}
 		hs := string(htmlBytes)
-		for _, must := range []string{`FNVazir`, `FNMono`, `data:font/woff2;base64,`, `data-theme="dark"`, `toggleTheme`, `score-ring`, `layer-grid`, `evasion-grid`, `sni-strip`, `applyTableFilters`, `Hiddify / Sing-box JSON`, `Xray / V2RayN JSON`, `@media (max-width: 640px)`, `word-break: break-all`, `[dir="rtl"] .metric-big`} {
+		for _, must := range []string{`FNVazir`, `FNMono`, `data:font/woff2;base64,`, `data-theme="dark"`, `toggleTheme`, `score-ring`, `layer-grid`, `evasion-grid`, `sni-strip`, `applyTableFilters`, `Hiddify Config JSON`, `Xray / V2RayN JSON`, `@media (max-width: 640px)`, `word-break: break-all`, `[dir="rtl"] .metric-big`} {
 			if !strings.Contains(hs, must) {
 				t.Fatalf("rendered HTML (%s) missing %q", lang, must)
 			}
@@ -1304,8 +1319,22 @@ func TestV26AdvancedDPIProfileDiffBidiAndHTML(t *testing.T) {
 		}
 	}
 	hidSnip := BuildHiddifySnippetJSON(mciV7Rep.Summary)
-	if !strings.Contains(hidSnip, "doh_fallbacks") || !strings.Contains(hidSnip, "loss_resilient_mux") {
-		t.Fatalf("expected doh_fallbacks and loss_resilient_mux in Hiddify snippet: %s", hidSnip)
+	var hidMap map[string]any
+	if err := json.Unmarshal([]byte(hidSnip), &hidMap); err != nil {
+		t.Fatalf("invalid Hiddify snippet JSON: %v\n%s", err, hidSnip)
+	}
+	muxMap, ok := hidMap["mux"].(map[string]any)
+	if !ok || muxMap["enable"] != true || muxMap["protocol"] != "h2mux" {
+		t.Fatalf("expected real mux options in Hiddify snippet: %s", hidSnip)
+	}
+	if _, hasRemote := hidMap["remote-dns-address"]; !hasRemote {
+		t.Fatalf("expected remote-dns-address in Hiddify snippet: %s", hidSnip)
+	}
+	if _, hasDirect := hidMap["direct-dns-address"]; !hasDirect {
+		t.Fatalf("expected direct-dns-address in Hiddify snippet: %s", hidSnip)
+	}
+	if strings.Contains(hidSnip, "doh_fallbacks") || strings.Contains(hidSnip, "loss_resilient_mux") || strings.Contains(hidSnip, "tls_fragment_size") {
+		t.Fatalf("deprecated Hiddify snippet keys must not appear: %s", hidSnip)
 	}
 	if strings.Count(strings.Join(mciV7Rep.Summary.AggressivePlaybookEN, "\n"), "High-Loss") != 1 {
 		t.Fatalf("expected High-Loss playbook note exactly once, got: %v", mciV7Rep.Summary.AggressivePlaybookEN)
@@ -1451,12 +1480,12 @@ func TestPingBurstParserAndLoopbackVerdictGuard(t *testing.T) {
 	}
 
 	emptyTier := MeasureLocalGateway(context.Background(), &ProbeNet{}, "", false)
-	if emptyTier.Sent != 0 || emptyTier.Target != "" {
-		t.Fatalf("empty gateway must not fall back to loopback: %+v", emptyTier)
+	if emptyTier.Sent != 0 || !emptyTier.NotMeasured || IsGatewayMeasured(emptyTier) || strings.HasPrefix(emptyTier.Target, "127.") {
+		t.Fatalf("empty gateway must be marked not measured without loopback fallback: %+v", emptyTier)
 	}
 	loopTier := MeasureLocalGateway(context.Background(), &ProbeNet{}, "127.0.0.1", false)
-	if loopTier.Sent != 0 || loopTier.Target != "" {
-		t.Fatalf("loopback gateway must be ignored: %+v", loopTier)
+	if loopTier.Sent != 0 || !loopTier.NotMeasured || IsGatewayMeasured(loopTier) || strings.HasPrefix(loopTier.Target, "127.") {
+		t.Fatalf("loopback gateway must be ignored and marked not measured: %+v", loopTier)
 	}
 
 	rep := &Report{
@@ -1476,5 +1505,64 @@ func TestPingBurstParserAndLoopbackVerdictGuard(t *testing.T) {
 	}
 	if sum.RootCauseVerdict != "ISP_CORE_FILTERING_CONFIRMED" {
 		t.Fatalf("expected ISP_CORE_FILTERING_CONFIRMED, got %s", sum.RootCauseVerdict)
+	}
+}
+
+func TestUnmeasuredGatewaySuppressesAccessHopLossAndRendersCleanly(t *testing.T) {
+	rep := &Report{
+		App:      AppName,
+		Brand:    Brand,
+		Author:   Author,
+		Version:  Version,
+		RepoURL:  RepoURL,
+		ReportID: "FN-MOBILE-NO-GW",
+		Lang:     "en",
+		Speedtest: SpeedtestReport{
+			LocalGateway:  MeasureLocalGateway(context.Background(), &ProbeNet{}, "", false),
+			DomesticTier:  LatencyTier{OK: true, Target: "198.51.100.10:443", MedianMs: 185.0, LossPct: 36.7, Sent: 5, Received: 3},
+			ForeignTier:   LatencyTier{OK: true, Target: "1.1.1.1:443", MedianMs: 215.0, LossPct: 40.0, Sent: 5, Received: 3},
+			Domestic:      SpeedtestSide{OK: true, Provider: "MockDomestic", DownloadMbps: 8.0},
+			International: SpeedtestSide{OK: true, Provider: "MockIntl", DownloadMbps: 2.0},
+		},
+		Protocols: ProtocolSuite{
+			PortQuiz443:   PortCheckResult{OK: true},
+			DoHIP8888:     DoHCheckResult{OK: true, HTTPCode: 200},
+			NTPCloudflare: NTPCheckResult{OK: true, RTTMs: 20},
+		},
+		DPI: map[string]TLSResult{
+			"x_normal": {OK: false, Outcome: "TCP_RST_INJECTED", TCPMs: 180, TLSMs: 40},
+		},
+	}
+	rep.Summary = BuildDiagnosisSummary(rep)
+	if rep.Summary.AccessBackboneDegraded {
+		t.Fatalf("unmeasured gateway must not set AccessBackboneDegraded: %+v", rep.Summary)
+	}
+	for _, fp := range rep.Summary.DPIFingerprint {
+		if fp == "ISP_ACCESS_HOP_LOSS_DEGRADATION" {
+			t.Fatalf("unmeasured gateway must not emit ISP_ACCESS_HOP_LOSS_DEGRADATION: %v", rep.Summary.DPIFingerprint)
+		}
+	}
+	for _, f := range append(append([]string(nil), rep.Summary.FindingsEN...), rep.Summary.FindingsFA...) {
+		if strings.Contains(f, "Local GW 0.0% loss") || strings.Contains(f, "0.0% افت") {
+			t.Fatalf("findings must not claim 0.0%% loss for unmeasured gateway: %s", f)
+		}
+	}
+	if !strings.Contains(strings.Join(rep.Summary.FindingsEN, "\n"), "could not be measured") {
+		t.Fatalf("expected honest unmeasured-gateway EN finding, got: %v", rep.Summary.FindingsEN)
+	}
+	if !strings.Contains(strings.Join(rep.Summary.FindingsFA, "\n"), "گزارش نشد") {
+		t.Fatalf("expected honest unmeasured-gateway FA finding, got: %v", rep.Summary.FindingsFA)
+	}
+
+	htmlBytes, err := RenderHTMLBytes(rep)
+	if err != nil {
+		t.Fatalf("RenderHTMLBytes: %v", err)
+	}
+	hs := string(htmlBytes)
+	if !strings.Contains(hs, `data-en="NOT MEASURED"`) {
+		t.Fatalf("expected NOT MEASURED badge in Tier 1 HTML card")
+	}
+	if strings.Contains(hs, `<span class="badge badge-bad" dir="ltr">ISSUE</span>`) {
+		t.Fatalf("unmeasured Tier 1 must not render red ISSUE badge")
 	}
 }

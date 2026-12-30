@@ -2,7 +2,7 @@
   <img src="docs/images/filternet_logo.svg" alt="FilterNet Logo" width="124" height="124">
 </p>
 
-<h1 align="center">FilterNet v3.0.1 (فیلترنت)</h1>
+<h1 align="center">FilterNet v3.0.2 (فیلترنت)</h1>
 
 <p align="center">
   <strong>محیط گرافیکی دسکتاپ Glassmorphism برای ویندوز، لینوکس و مک · اعمال خودکار تنظیمات روی پنل‌های سنایی (3x-ui)، مرزبان، مرزنشین، پاسارگاد، هیدیفای پنل و SSH سرور · بهینه‌ساز سابسکریپشن و ۲۴ پروب زنده DPI — ساخته‌شده توسط Aiden Azad (<a href="https://github.com/v7lthronyx1">V7lthronyx</a>)</strong>
@@ -24,8 +24,9 @@
 
 ---
 
-## قابلیت‌های جدید نسخه ۳.۰.۱ / ۳.۰.۰ فیلترنت
+## قابلیت‌های جدید نسخه ۳.۰.۲ / ۳.۰.۱ / ۳.۰.۰ فیلترنت
 
+- **هماهنگی کامل `v3.0.2` با Hiddify:** ثبت صریح وضعیت `NotMeasured` برای گیت‌وی محلی روی پلتفرم‌هایی که سیستم‌عامل آن را گزارش نمی‌دهد (مثل Android/iOS یا نبود ابزار `ping`) همراه با نمایش `NOT MEASURED` به‌جای خطای جعلی `ISSUE` / `0.0% loss`، عدم صدور هشدار `ISP_ACCESS_HOP_LOSS_DEGRADATION` بدون اندازه‌گیری لایه ۱، و استفاده از کلیدهای واقعی `HiddifyOptions` (`remote-dns-address`، `direct-dns-address`، `block-quic`، `tls-tricks` و `mux`) در خروجی `BuildHiddifySnippetJSON`.
 - **اصلاحیه `v3.0.1` (رفع ایشیو [#3](https://github.com/v7lthronyx1/filternet/issues/3)):** تشخیص بومی گیت‌وی واقعی روی **ویندوز** (`iphlpapi.dll` و فالبک `route print`) و **مک** (`route -n get`)، تست چندپورتی (`80`/`443`/`53`) همراه با فالبک `ping` برای لایه ۱، شناسایی صحیح `WSAECONNREFUSED` در ویندوز و حذف فالبک اشتباه `127.0.0.1:80`.
 
 - **محیط گرافیکی شیشه‌ای (`FilterNet Desktop Studio`) برای ویندوز، لینوکس و مک:**

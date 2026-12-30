@@ -1,6 +1,7 @@
 package filternet
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -408,13 +409,13 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 	}
 
 	st := rep.Speedtest
-	localRealLoss := st.LocalGateway.Sent > 0 &&
-		st.LocalGateway.Target != "" &&
-		!strings.HasPrefix(st.LocalGateway.Target, "127.") &&
+	gwMeasured := IsGatewayMeasured(st.LocalGateway)
+	localRealLoss := gwMeasured &&
 		((st.LocalGateway.LossPct >= 25 && st.LocalGateway.LossPct < 100) ||
 			(st.LocalGateway.LossPct >= 25 && (st.DomesticTier.LossPct >= 15 || !st.DomesticTier.OK)))
 	accessShared := st.ForeignTier.Sent == 0 || !st.ForeignTier.OK || st.ForeignTier.LossPct >= 10 || st.ForeignTier.MedianMs >= 110
-	sum.AccessBackboneDegraded = !localRealLoss && accessShared && st.DomesticTier.Sent > 0 && (st.DomesticTier.LossPct >= 15 || st.DomesticTier.MedianMs >= 130)
+	bothTiersDegraded := accessShared && st.DomesticTier.Sent > 0 && (st.DomesticTier.LossPct >= 15 || st.DomesticTier.MedianMs >= 130)
+	sum.AccessBackboneDegraded = gwMeasured && !localRealLoss && bothTiersDegraded
 	sum.UploadStallDetected = (st.International.UploadSupported && st.International.UploadMbps > 0 && st.International.UploadMbps < 0.25 && st.Domestic.DownloadMbps >= 3.0) ||
 		(st.International.BytesUp > 0 && st.International.BytesUp < 200000 && st.International.UploadMbps < 0.25)
 	if sum.AccessBackboneDegraded {
@@ -513,6 +514,9 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 	if sum.AccessBackboneDegraded {
 		sum.FindingsEN = append(sum.FindingsEN, fmt.Sprintf("ISP access/backbone degradation impacting domestic traffic: Local GW %.1f%% loss (%.1f ms) vs Domestic tier %.1f%% loss (p50 %.1f ms).", st.LocalGateway.LossPct, st.LocalGateway.MedianMs, st.DomesticTier.LossPct, st.DomesticTier.MedianMs))
 		sum.FindingsFA = append(sum.FindingsFA, fmt.Sprintf("افت شدید در لایه دسترسی/هاپ‌های اپراتور که سایت‌های داخلی را هم کند کرده است: گیت‌وی محلی %.1f%% افت (%.1f ms) در برابر مسیر داخلی %.1f%% افت (p50 %.1f ms).", st.LocalGateway.LossPct, st.LocalGateway.MedianMs, st.DomesticTier.LossPct, st.DomesticTier.MedianMs))
+	} else if !gwMeasured && bothTiersDegraded {
+		sum.FindingsEN = append(sum.FindingsEN, fmt.Sprintf("Domestic and international tiers both show packet loss or high latency (Domestic %.1f%% loss, p50 %.1f ms), while the local router/gateway could not be measured on this OS — weak local Wi-Fi/signal or ISP access loss are both possible.", st.DomesticTier.LossPct, st.DomesticTier.MedianMs))
+		sum.FindingsFA = append(sum.FindingsFA, fmt.Sprintf("هم مسیر داخلی و هم بین‌الملل دارای افت بسته یا تأخیر بالا هستند (مسیر داخلی %.1f%% افت، p50 %.1f ms)، اما گیت‌وی محلی توسط سیستم‌عامل گزارش نشد؛ هم ضعف سیگنال/Wi-Fi محلی و هم افت شبکه اپراتور محتمل است.", st.DomesticTier.LossPct, st.DomesticTier.MedianMs))
 	}
 	if sum.UploadStallDetected {
 		sum.FindingsEN = append(sum.FindingsEN, fmt.Sprintf("International upload stall/choke detected: %.2f Mbps (%d bytes sent).", st.International.UploadMbps, st.International.BytesUp))
@@ -767,25 +771,78 @@ func parseFragmentBounds(rule string) (string, string, string) {
 	return "tlshello", "1-5", "5-15"
 }
 
+type hiddifyTLSTricksSnippet struct {
+	EnableFragment  bool   `json:"enable-fragment"`
+	FragmentPackets string `json:"fragment-packets,omitempty"`
+	FragmentSize    string `json:"fragment-size,omitempty"`
+	FragmentSleep   string `json:"fragment-sleep,omitempty"`
+	MixedSNICase    bool   `json:"mixed-sni-case,omitempty"`
+	EnablePadding   bool   `json:"enable-padding,omitempty"`
+	PaddingSize     string `json:"padding-size,omitempty"`
+}
+
+type hiddifyMuxSnippet struct {
+	Enable     bool   `json:"enable"`
+	Padding    bool   `json:"padding,omitempty"`
+	MaxStreams int    `json:"max-streams,omitempty"`
+	Protocol   string `json:"protocol,omitempty"`
+}
+
+type hiddifyConfigOptionsSnippet struct {
+	RemoteDNSAddress string                  `json:"remote-dns-address"`
+	DirectDNSAddress string                  `json:"direct-dns-address"`
+	BlockQuic        bool                    `json:"block-quic,omitempty"`
+	TLSTricks        hiddifyTLSTricksSnippet `json:"tls-tricks"`
+	Mux              *hiddifyMuxSnippet      `json:"mux,omitempty"`
+}
+
 func BuildHiddifySnippetJSON(sum DiagnosisSummary) string {
-	packets, length, interval := parseFragmentBounds(sum.RecommendedFragment)
-	sni := nonEmpty(sum.RecommendedRealitySNI, "cloudflare.com")
-	dns := nonEmpty(sum.RecommendedDNS, "https://1.1.1.1/dns-query")
-	extra := ""
-	if len(sum.WorkingBareIPDoH) > 1 {
-		fallbacks := make([]string, 0, len(sum.WorkingBareIPDoH)-1)
-		for _, u := range sum.WorkingBareIPDoH[1:] {
-			fallbacks = append(fallbacks, fmt.Sprintf("%q", u))
-		}
-		extra += fmt.Sprintf(",\n  \"doh_fallbacks\": [%s]", strings.Join(fallbacks, ", "))
+	remoteDNS := "https://1.1.1.1/dns-query"
+	if strings.HasPrefix(sum.RecommendedDNS, "https://") {
+		remoteDNS = sum.RecommendedDNS
+	}
+	directDNS := "1.1.1.1"
+	if len(sum.WorkingBareIPDoH) > 0 {
+		directDNS = sum.WorkingBareIPDoH[0]
+	} else if strings.HasPrefix(sum.RecommendedDNS, "https://") {
+		directDNS = sum.RecommendedDNS
+	} else if sum.TCP53CleanFallback && len(sum.CleanTCP53Servers) > 0 {
+		directDNS = "tcp://" + sum.CleanTCP53Servers[0]
+	}
+	fragEnabled := sum.RecommendedFragment != "" && sum.RecommendedFragment != "none"
+	tricks := hiddifyTLSTricksSnippet{
+		EnableFragment: fragEnabled,
+		MixedSNICase:   sum.CaseSensitiveSNIFilter,
+	}
+	if fragEnabled {
+		packets, length, interval := parseFragmentBounds(sum.RecommendedFragment)
+		tricks.FragmentPackets = packets
+		tricks.FragmentSize = length
+		tricks.FragmentSleep = interval
+	}
+	if sum.SNIEndShiftBypass {
+		tricks.EnablePadding = true
+		tricks.PaddingSize = "500-1200"
+	}
+	cfg := hiddifyConfigOptionsSnippet{
+		RemoteDNSAddress: remoteDNS,
+		DirectDNSAddress: directDNS,
+		BlockQuic:        sum.QUICBlocked,
+		TLSTricks:        tricks,
 	}
 	if sum.AccessBackboneDegraded || (sum.IntlSingleStreamRatio > 0 && sum.IntlSingleStreamRatio < 0.70) {
-		extra += ",\n  \"loss_resilient_mux\": true"
+		cfg.Mux = &hiddifyMuxSnippet{
+			Enable:     true,
+			Padding:    true,
+			MaxStreams: 4,
+			Protocol:   "h2mux",
+		}
 	}
-	if sum.RecommendedFragment == "" || sum.RecommendedFragment == "none" {
-		return fmt.Sprintf("{\n  \"dns\": \"%s\",\n  \"enable_tls_fragment\": false,\n  \"reality_sni\": \"%s\",\n  \"stack\": %q%s\n}", dns, sni, strings.Join(sum.RecommendedProtocols, ", "), extra)
+	b, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return "{}"
 	}
-	return fmt.Sprintf("{\n  \"dns\": \"%s\",\n  \"enable_tls_fragment\": true,\n  \"tls_fragment_size\": \"%s\",\n  \"tls_fragment_sleep\": \"%s\",\n  \"tls_tricks_packets\": \"%s\",\n  \"reality_sni\": \"%s\",\n  \"stack\": %q%s\n}", dns, length, interval, packets, sni, strings.Join(sum.RecommendedProtocols, ", "), extra)
+	return string(b)
 }
 
 func BuildXrayFragmentJSON(sum DiagnosisSummary) string {
