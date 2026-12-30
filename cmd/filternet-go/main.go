@@ -6,13 +6,244 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/v7lthronyx1/filternet/pkg/filternet"
+	"github.com/v7lthronyx1/filternet/pkg/paneltune"
+	"github.com/v7lthronyx1/filternet/pkg/studio"
 )
 
+func runGUISubcmd(args []string) {
+	fs := flag.NewFlagSet("gui", flag.ExitOnError)
+	addr := fs.String("addr", "127.0.0.1:0", "Loopback bind address")
+	lang := fs.String("lang", "fa", "Initial UI language (fa or en)")
+	noLaunch := fs.Bool("no-launch", false, "Do not auto-launch browser app window")
+	loadReport := fs.String("load-report", "", "Optional FilterNet JSON report to preload")
+	_ = fs.Parse(args)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := studio.Run(ctx, studio.Options{
+		Addr:           *addr,
+		Lang:           *lang,
+		NoLaunch:       *noLaunch,
+		LoadReportPath: *loadReport,
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "FilterNet Studio Error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func runTuneSubcmd(args []string) {
+	fs := flag.NewFlagSet("tune", flag.ExitOnError)
+	fromReport := fs.String("from-report", "", "Path to FilterNet JSON report")
+	preset := fs.String("preset", "", "Operator preset (mci-loss-2026, irancell-antifrag-2026, tci-http302-2026)")
+	panel := fs.String("panel", "", "Target panel (3x-ui, marzban, marzneshin, pasarguard, hiddify)")
+	panelURL := fs.String("url", "", "Panel base URL")
+	user := fs.String("user", "", "Panel admin username")
+	pass := fs.String("pass", "", "Panel admin password")
+	token := fs.String("token", "", "Panel API key / bearer token / session cookie")
+	backend := fs.String("backend", "", "Marzneshin backend name (optional)")
+	twoFA := fs.String("2fa", "", "3x-ui 2FA code (optional)")
+	insecure := fs.Bool("insecure", false, "Skip TLS certificate verification")
+	rebind443 := fs.Bool("rebind-443", false, "Rebind first Reality inbound to port 443 when alt ports blocked")
+	apply := fs.Bool("apply", false, "Apply tuned changes after creating a local backup (default: dry-run diff)")
+	rollback := fs.String("rollback", "", "Rollback panel using a saved backup JSON path")
+	rewriteSub := fs.String("rewrite-sub", "", "Subscription URL or local file path with links/JSON/WireGuard config")
+	outPath := fs.String("out", "", "Optional output file path")
+	genScript := fs.String("gen-vps-script", "", "Write self-contained VPS bash tune script to path (or - for stdout)")
+	sshHost := fs.String("ssh", "", "Optional SSH host (user@host or host) to run VPS script")
+	sshUser := fs.String("ssh-user", "root", "SSH username")
+	sshPort := fs.Int("ssh-port", 22, "SSH port")
+	sshKey := fs.String("ssh-key", "", "SSH private key path")
+	backupDir := fs.String("backup-dir", "", "Backup directory override")
+	_ = fs.Parse(args)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	var plan paneltune.TunePlan
+	if strings.TrimSpace(*fromReport) != "" {
+		rep, err := filternet.LoadReportJSON(*fromReport)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "FilterNet Tune Error (load report): %v\n", err)
+			os.Exit(1)
+		}
+		plan = paneltune.DeriveTunePlan(rep)
+	} else if strings.TrimSpace(*preset) != "" {
+		plan = paneltune.PresetTunePlan(*preset)
+	} else {
+		plan = paneltune.PresetTunePlan("mci-loss-2026")
+	}
+
+	if strings.TrimSpace(*genScript) != "" || strings.TrimSpace(*sshHost) != "" {
+		script := paneltune.BuildVPSTuneScript(plan, paneltune.VPSTuneOptions{
+			ApplySysctl:   true,
+			ApplyPanels:   true,
+			PinFastlyHost: plan.FastlyHealthyPOP != "",
+			RestartPanels: true,
+			RebindPort443: *rebind443,
+		})
+		if strings.TrimSpace(*genScript) == "-" {
+			fmt.Print(script)
+		} else if strings.TrimSpace(*genScript) != "" {
+			if err := os.WriteFile(*genScript, []byte(script), 0o755); err != nil {
+				fmt.Fprintf(os.Stderr, "FilterNet Tune Error (write script): %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Printf("Wrote VPS tune script to %s\n", *genScript)
+		}
+		if strings.TrimSpace(*sshHost) != "" {
+			h := *sshHost
+			u := *sshUser
+			if parts := strings.SplitN(h, "@", 2); len(parts) == 2 {
+				u = parts[0]
+				h = parts[1]
+			}
+			out, err := paneltune.RunVPSTuneOverSSH(ctx, paneltune.SSHOptions{
+				Host:    h,
+				User:    u,
+				Port:    *sshPort,
+				KeyPath: *sshKey,
+				DryRun:  !*apply,
+			}, script)
+			fmt.Print(out)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "FilterNet SSH Error: %v\n", err)
+				os.Exit(1)
+			}
+		}
+		return
+	}
+
+	if strings.TrimSpace(*rewriteSub) != "" {
+		input := strings.TrimSpace(*rewriteSub)
+		if !strings.HasPrefix(input, "http://") && !strings.HasPrefix(input, "https://") {
+			if raw, err := os.ReadFile(input); err == nil {
+				input = string(raw)
+			}
+		}
+		bundle, err := paneltune.OptimizeSubscriptionOrConfig(ctx, input, plan, *insecure)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "FilterNet Optimize Error: %v\n", err)
+			os.Exit(1)
+		}
+		if *outPath != "" {
+			if err := os.WriteFile(*outPath, []byte(bundle.OptimizedText+"\n"), 0o644); err != nil {
+				fmt.Fprintf(os.Stderr, "FilterNet Write Error: %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Printf("Optimized %d item(s) (%s) -> %s\n", bundle.InputCount, bundle.DetectedFormat, *outPath)
+		} else {
+			fmt.Println(bundle.OptimizedText)
+		}
+		return
+	}
+
+	if strings.TrimSpace(*rollback) != "" {
+		rec, err := paneltune.LoadBackup(*rollback)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "FilterNet Rollback Error: %v\n", err)
+			os.Exit(1)
+		}
+		u := *panelURL
+		if u == "" {
+			u = rec.TargetURL
+		}
+		var res *paneltune.PanelApplyResult
+		switch rec.PanelType {
+		case "3x-ui":
+			ad := &paneltune.ThreeXUIAdapter{BaseURL: u, Username: *user, Password: *pass, TwoFactorCode: *twoFA, SessionCookie: *token, InsecureTLS: *insecure}
+			res, err = ad.Rollback(ctx, *rollback)
+		case "marzban", "marzneshin", "pasarguard":
+			ad := &paneltune.MarzbanAdapter{PanelKind: rec.PanelType, BaseURL: u, Username: *user, Password: *pass, BearerToken: *token, InsecureTLS: *insecure}
+			res, err = ad.Rollback(ctx, *rollback)
+		default:
+			err = fmt.Errorf("unsupported backup panel type: %s", rec.PanelType)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "FilterNet Rollback Error: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println(res.Message)
+		return
+	}
+
+	kind := strings.ToLower(strings.TrimSpace(*panel))
+	if kind == "" {
+		b, _ := json.MarshalIndent(plan, "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+
+	switch kind {
+	case "3x-ui", "x-ui", "sanaei":
+		ad := &paneltune.ThreeXUIAdapter{BaseURL: *panelURL, Username: *user, Password: *pass, TwoFactorCode: *twoFA, SessionCookie: *token, InsecureTLS: *insecure, RebindPort443: *rebind443}
+		if *apply {
+			res, err := ad.Apply(ctx, plan, *backupDir)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "FilterNet Apply Error: %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Printf("%s\nBackup: %s\n", res.Message, res.BackupPath)
+			return
+		}
+		prev, err := ad.Preview(ctx, plan)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "FilterNet Preview Error: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Print(prev.DiffText)
+	case "marzban", "marzneshin", "pasarguard":
+		ad := &paneltune.MarzbanAdapter{PanelKind: kind, BaseURL: *panelURL, Username: *user, Password: *pass, BearerToken: *token, BackendName: *backend, InsecureTLS: *insecure, RebindPort443: *rebind443}
+		if *apply {
+			res, err := ad.Apply(ctx, plan, *backupDir)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "FilterNet Apply Error: %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Printf("%s\nBackup: %s\n", res.Message, res.BackupPath)
+			return
+		}
+		prev, err := ad.Preview(ctx, plan)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "FilterNet Preview Error: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Print(prev.DiffText)
+	case "hiddify":
+		if strings.TrimSpace(*panelURL) != "" {
+			ad := &paneltune.HiddifyAdapter{BaseURL: *panelURL, APIKey: *token, InsecureTLS: *insecure}
+			prev, err := ad.Preview(ctx, plan)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "FilterNet Hiddify Error: %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Print(prev.DiffText)
+			fmt.Println("\n--- Hiddify Manager Server Commands ---")
+			fmt.Print(prev.ApplyCommands)
+			return
+		}
+		fmt.Print(paneltune.BuildHiddifyManagerCommands(plan))
+	default:
+		fmt.Fprintf(os.Stderr, "Unsupported panel: %s\n", kind)
+		os.Exit(1)
+	}
+}
+
 func main() {
+	if len(os.Args) >= 2 && (os.Args[1] == "gui" || os.Args[1] == "studio") {
+		runGUISubcmd(os.Args[2:])
+		return
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "tune" {
+		runTuneSubcmd(os.Args[2:])
+		return
+	}
 	if len(os.Args) >= 4 && os.Args[1] == "diff" {
 		fs := flag.NewFlagSet("diff", flag.ExitOnError)
 		langDiff := fs.String("lang", "en", "Output language (en or fa)")

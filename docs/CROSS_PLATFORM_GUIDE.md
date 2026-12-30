@@ -1,10 +1,26 @@
 # Cross-Platform Setup Guide (Windows, macOS, Linux, Android / Termux)
 
-`filternet` (`v2.0.0`) runs on Python 3.9+ using only the standard library (`dependencies = []`). Every diagnostic probe, Curve25519 key generator, terminal QR renderer, adaptive VPS auditor, and multi-protocol config builder works offline/cross-platform without third-party `pip` packages.
+**FilterNet v3.0.0** ships in two zero-dependency editions:
+1. **Desktop Studio GUI & Go Engine (`filternet-desktop`, `filternet-go`):** Pure Go `1.22+` (`CGO_ENABLED=0`, zero external modules) with prebuilt binaries for Windows, Linux, and macOS (`amd64` & `arm64`) — see **[DESKTOP_STUDIO_GUIDE.md](DESKTOP_STUDIO_GUIDE.md)**.
+2. **Python CLI Suite (`filternet`):** Pure Python 3.9+ standard library (`dependencies = []`) for diagnostics, Curve25519 keys, terminal QR codes, adaptive VPS audits, and multi-protocol config generation.
 
 ---
 
-## One-Command Installation (Recommended)
+## Prebuilt Desktop Studio Binaries (Windows, Linux, macOS)
+
+Download from **[GitHub Releases](https://github.com/v7lthronyx1/filternet/releases/latest)** (`SHA256SUMS.txt` included):
+- **Windows:** `filternet-desktop-windows-amd64.exe` / `arm64.exe`
+- **Linux:** `filternet-desktop-linux-amd64` / `arm64` (`chmod +x` then run `./filternet-desktop-linux-amd64 -lang en`)
+- **macOS:** `filternet-desktop-macos-arm64` / `amd64` (`chmod +x`, `xattr -dr com.apple.quarantine`, then run)
+
+Or build all 6 binaries locally from source:
+```bash
+bash scripts/build-desktop.sh dist
+```
+
+---
+
+## One-Command Installation (CLI + Desktop Studio Auto-Download)
 
 ### Windows 10 / 11 (PowerShell)
 ```powershell
@@ -14,14 +30,15 @@ Then open a new PowerShell/Terminal window and run:
 ```powershell
 filternet
 ```
-*(No Git required — `install.ps1` downloads Python packages into `%LOCALAPPDATA%\FilterNet\venv` and adds `filternet` to your user `PATH`.)*
+*(No Git required — `install.ps1` installs the Python CLI into `%LOCALAPPDATA%\FilterNet\venv`, downloads `filternet-desktop.exe` from GitHub Releases when reachable, and adds both commands to your user `PATH`.)*
 
 ### macOS, Linux & Android (Termux)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/install.sh | bash
 ```
-Launch the interactive menu (English or Persian):
+Launch the Desktop Studio GUI or interactive menu (English or Persian):
 ```bash
+filternet-desktop
 filternet
 filternet menu --lang fa
 ```

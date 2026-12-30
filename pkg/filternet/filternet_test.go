@@ -101,7 +101,7 @@ func TestMetadataAndBranding(t *testing.T) {
 	if Author != "Aiden Azad" {
 		t.Fatalf("unexpected Author: %s", Author)
 	}
-	if Version != "2.6.0" {
+	if Version != "3.0.0" {
 		t.Fatalf("unexpected Version: %s", Version)
 	}
 	if RepoURL != "https://github.com/v7lthronyx1/filternet" {

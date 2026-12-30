@@ -19,7 +19,7 @@ const (
 	AppName = "FilterNet"
 	Brand   = "V7lthronyx"
 	Author  = "Aiden Azad"
-	Version = "2.6.0"
+	Version = "3.0.0"
 	RepoURL = "https://github.com/v7lthronyx1/filternet"
 )
 

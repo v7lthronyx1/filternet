@@ -42,7 +42,8 @@ func LoadReportJSON(path string) (*Report, error) {
 	if err := json.Unmarshal(data, &rep); err != nil {
 		return nil, err
 	}
-	if rep.Summary.LayerScores == (LayerScoreBreakdown{}) {
+	hasProbes := len(rep.DNS) > 0 || len(rep.DPI) > 0 || len(rep.Fastly) > 0
+	if rep.Summary.LayerScores == (LayerScoreBreakdown{}) || (hasProbes && rep.Version != Version) {
 		rep.Summary = BuildDiagnosisSummary(&rep)
 	}
 	return &rep, nil

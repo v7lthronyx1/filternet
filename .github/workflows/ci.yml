@@ -47,8 +47,11 @@ jobs:
         run: go test -v -race ./pkg/... ./cmd/...
       - name: Build standalone Go CLI
         run: go build -v ./cmd/filternet-go
+      - name: Build Desktop Studio GUI
+        run: go build -v ./cmd/filternet-desktop
       - name: Cross-compile Android and iOS targets
         if: matrix.os == 'ubuntu-latest'
         run: |
           CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build ./pkg/filternet
           CGO_ENABLED=0 GOOS=ios GOARCH=arm64 go build ./pkg/filternet
+          bash scripts/build-desktop.sh dist

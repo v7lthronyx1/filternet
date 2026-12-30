@@ -20,5 +20,7 @@ dist/
 social_package/
 /filternet-go
 /filternet-go.exe
+/filternet-desktop
+/filternet-desktop.exe
 filternet-report*.html
 

@@ -6,7 +6,7 @@ $VenvDir = Join-Path $BaseDir "venv"
 $ScriptsDir = Join-Path $VenvDir "Scripts"
 
 Write-Host ""
-Write-Host "  FilterNet v2.0.0 - V7lthronyx Windows Installer" -ForegroundColor Cyan
+Write-Host "  FilterNet v3.0.0 - V7lthronyx Windows Installer" -ForegroundColor Cyan
 Write-Host ""
 
 $PyCmd = $null
@@ -43,6 +43,18 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
     & $VenvPip install --upgrade $RepoZip
 }
 
+$DesktopExe = Join-Path $ScriptsDir "filternet-desktop.exe"
+$DesktopOk = $false
+$ArchTag = "amd64"
+if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { $ArchTag = "arm64" }
+$DesktopUrl = "https://github.com/v7lthronyx1/filternet/releases/latest/download/filternet-desktop-windows-$ArchTag.exe"
+try {
+    Invoke-WebRequest -Uri $DesktopUrl -OutFile $DesktopExe -UseBasicParsing -TimeoutSec 60
+    $DesktopOk = $true
+} catch {
+    Write-Host "  Note: Could not download Desktop Studio binary; CLI installed cleanly." -ForegroundColor DarkYellow
+}
+
 $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (-not $UserPath) { $UserPath = "" }
 if ($UserPath -notlike "*$ScriptsDir*") {
@@ -52,6 +64,11 @@ if ($UserPath -notlike "*$ScriptsDir*") {
 }
 
 Write-Host ""
-Write-Host "  Installed FilterNet to $ScriptsDir\filternet.exe" -ForegroundColor Green
-Write-Host "  Open a new PowerShell/Terminal window and run: filternet" -ForegroundColor Yellow
+Write-Host "  Installed FilterNet CLI to $ScriptsDir\filternet.exe" -ForegroundColor Green
+if ($DesktopOk) {
+    Write-Host "  Installed Desktop Studio GUI to $DesktopExe" -ForegroundColor Green
+}
+Write-Host "  Open a new PowerShell/Terminal window and run:" -ForegroundColor Yellow
+Write-Host "    filternet-desktop   (Desktop Studio GUI)" -ForegroundColor Cyan
+Write-Host "    filternet           (Interactive CLI / filternet gui)" -ForegroundColor Cyan
 Write-Host ""

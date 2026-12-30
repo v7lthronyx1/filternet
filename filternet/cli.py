@@ -996,7 +996,35 @@ def build_parser():
     pdf.add_argument("new_json", help="New JSON report path")
     pdf.add_argument("--json", action="store_true", help="Output diff as JSON")
     _add_global_flags(pdf)
+
+    pg = sub.add_parser("gui", help="Launch FilterNet Desktop Studio GUI (Windows, macOS, Linux)")
+    pg.add_argument("--addr", default="127.0.0.1:0", help="Loopback bind address")
+    pg.add_argument("--no-launch", action="store_true", help="Serve UI without opening app window")
+    pg.add_argument("--load-report", help="Optional FilterNet JSON report to preload")
+    _add_global_flags(pg)
     return p
+
+
+def cmd_gui(args):
+    import shutil
+    import subprocess
+    extra = ["-addr", args.addr, "-lang", args.lang or "fa"]
+    if args.no_launch:
+        extra.append("-no-launch")
+    if args.load_report:
+        extra.extend(["-load-report", args.load_report])
+    desk = shutil.which("filternet-desktop")
+    if desk:
+        return subprocess.call([desk] + extra)
+    go_cli = shutil.which("filternet-go")
+    if go_cli:
+        return subprocess.call([go_cli, "gui"] + extra)
+    repo_root = pathlib.Path(__file__).resolve().parent.parent
+    go_bin = shutil.which("go")
+    if go_bin and (repo_root / "cmd" / "filternet-desktop" / "main.go").exists():
+        return subprocess.call([go_bin, "run", "./cmd/filternet-desktop"] + extra, cwd=str(repo_root))
+    print("filternet-desktop binary not found; build with scripts/build-desktop.sh", file=sys.stderr)
+    return 1
 
 
 def main(argv=None):
@@ -1024,5 +1052,7 @@ def main(argv=None):
         return cmd_dns_config(args)
     if args.cmd == "diff":
         return cmd_diff(args)
+    if args.cmd == "gui":
+        return cmd_gui(args)
     parser.print_help()
     return 1

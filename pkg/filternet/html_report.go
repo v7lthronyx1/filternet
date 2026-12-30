@@ -14,12 +14,16 @@ import (
 
 var bidiTokenRE = regexp.MustCompile(`https?://[^\s\)\],،؛]+|(?:/[A-Za-z0-9._-]+){2,}|~?\d+(?:[.,-]\d+)?(?:\s*(?:Mbps|Gbps|Kbps|KB|MB|GB|ms|B|%))|[+-]\d+(?:\.\d+)?(?:\s*(?:ms|Mbps|%))?|(?:(?:[A-Za-z][A-Za-z0-9._+-]*|\d+(?:[.-]\d+)*)(?:[/:,](?:[A-Za-z0-9._+-]+|\d+))+)|(?:[A-Za-z][A-Za-z0-9._+-]*(?:\s+(?:\+\s*)?(?:[A-Za-z][A-Za-z0-9._+-]*|\d+(?:[.-]\d+)*)){1,3})|\b[A-Za-z][A-Za-z0-9._+-]*\b|\b\d+(?:\.\d+)+\b`)
 
-func embeddedFontCSS() template.CSS {
+func EmbeddedFontCSS() template.CSS {
 	return template.CSS(
 		`@font-face{font-family:"FNVazir";src:url("data:font/woff2;base64,` + embeddedVazirmatnVarWOFF2 + `") format("woff2");font-weight:100 900;font-style:normal;font-display:swap;}` +
 			`@font-face{font-family:"FNMono";src:url("data:font/woff2;base64,` + embeddedJetBrainsRegWOFF2 + `") format("woff2");font-weight:400;font-style:normal;font-display:swap;}` +
 			`@font-face{font-family:"FNMono";src:url("data:font/woff2;base64,` + embeddedJetBrainsBoldWOFF2 + `") format("woff2");font-weight:700;font-style:normal;font-display:swap;}`,
 	)
+}
+
+func embeddedFontCSS() template.CSS {
+	return EmbeddedFontCSS()
 }
 
 func formatBidiHTML(s string) template.HTML {
@@ -104,6 +108,8 @@ type layerCard struct {
 type htmlViewData struct {
 	Report            *Report
 	FontCSS           template.CSS
+	LogoSVG           template.HTML
+	FaviconURI        template.URL
 	InitialLang       string
 	InitialDir        string
 	VerdictClass      string
@@ -430,6 +436,8 @@ func buildHTMLViewData(rep *Report) htmlViewData {
 	return htmlViewData{
 		Report:            rep,
 		FontCSS:           embeddedFontCSS(),
+		LogoSVG:           BrandLogoHTML(),
+		FaviconURI:        BrandLogoDataURI(),
 		InitialLang:       lang,
 		InitialDir:        dir,
 		VerdictClass:      vClass,
@@ -576,6 +584,7 @@ const forensicReportHTMLTemplate = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{{.Report.App}} v{{.Report.Version}} Forensic Report — {{.Report.ReportID}}</title>
+<link rel="icon" type="image/svg+xml" href="{{.FaviconURI}}">
 <style>
 {{.FontCSS}}
 :root, [data-theme="dark"] {
@@ -733,6 +742,19 @@ body {
   gap: 8px;
   min-width: 0;
   max-width: 100%;
+}
+.brand-logo {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: inline-flex;
+  border-radius: 9px;
+  filter: drop-shadow(0 4px 12px rgba(34, 211, 238, 0.34));
+}
+.brand-logo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 .badge {
   display: inline-flex;
@@ -1317,6 +1339,7 @@ th {
 <div class="wrap">
   <div class="topbar">
     <div class="brand-row">
+      <span class="brand-logo" aria-hidden="true">{{.LogoSVG}}</span>
       <span class="badge badge-brand mono" dir="ltr">{{.Report.Brand}} / {{.Report.App}} v{{.Report.Version}}</span>
       <span class="badge mono" dir="ltr">{{.Report.ReportID}}</span>
       <span class="badge badge-info mono" dir="ltr">{{.Report.OS}}/{{.Report.Arch}}</span>

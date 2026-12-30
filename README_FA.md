@@ -1,111 +1,195 @@
-# FilterNet v2.6.0 (فیلترنت)
+<p align="center">
+  <img src="docs/images/filternet_logo.svg" alt="FilterNet Logo" width="124" height="124">
+</p>
 
-**موتور خالص Go و ابزار پایتون با تم Cyber Forensic (تاریک/روشن)، فونت آفلاین Vazirmatn و JetBrains Mono، ۲۴ پروب DPI، DoH آی‌پی خالص HTTP/2، استخر Reality SNI و دستور `filternet-go diff` — ساخته‌شده توسط Aiden Azad ([V7lthronyx](https://github.com/v7lthronyx1))**
+<h1 align="center">FilterNet v3.0.0 (فیلترنت)</h1>
 
-> **[English README (README.md)](README.md)** · **[راهنمای اتصال به Hiddify / Go Core](docs/HIDDIFY_INTEGRATION.md)** · **[راهنمای ساده قدم‌به‌قدم فارسی](docs/BEGINNERS_GUIDE_FA.md)** · **[راهنمای ویندوز/مک/لینوکس/اندروید](docs/CROSS_PLATFORM_GUIDE.md)** · **[گزارش فنی آذر ۱۴۰۵ (AS197207)](docs/MCI_FORENSIC_FINDINGS.md)**
+<p align="center">
+  <strong>محیط گرافیکی دسکتاپ Glassmorphism برای ویندوز، لینوکس و مک · اعمال خودکار تنظیمات روی پنل‌های سنایی (3x-ui)، مرزبان، مرزنشین، پاسارگاد، هیدیفای پنل و SSH سرور · بهینه‌ساز سابسکریپشن و ۲۴ پروب زنده DPI — ساخته‌شده توسط Aiden Azad (<a href="https://github.com/v7lthronyx1">V7lthronyx</a>)</strong>
+</p>
 
----
+<p align="center">
+  <a href="README.md">English README</a> ·
+  <a href="https://github.com/v7lthronyx1/filternet/releases/latest">دانلود باینری دسکتاپ</a> ·
+  <a href="docs/DESKTOP_STUDIO_GUIDE.md">راهنمای کامل محیط دسکتاپ و پنل‌ها</a> ·
+  <a href="docs/HIDDIFY_INTEGRATION.md">اتصال به Hiddify / Go Core</a> ·
+  <a href="docs/BEGINNERS_GUIDE_FA.md">راهنمای ساده قدم‌به‌قدم</a> ·
+  <a href="docs/CROSS_PLATFORM_GUIDE.md">راهنمای سیستم‌عامل‌ها</a> ·
+  <a href="docs/MCI_FORENSIC_FINDINGS.md">گزارش فنی آذر ۱۴۰۵</a>
+</p>
 
-## چه چیزهایی در نسخه ۲.۶.۰ اضافه شده است؟
-
-- **رابط کاربری Cyber Forensic (تاریک/روشن) و فونت آفلاین (`~195 KB`):**
-  تعبیه مستقیم فونت‌های WOFF2 فارسی (`Vazirmatn`) و انگلیسی (`JetBrains Mono`) داخل فایل HTML بدون نیاز به CDN، بازنویسی کامل نمایش موبایل (`390px`) با کارت‌های دوخطی خوانا، رفع مشکلات راست‌به‌چپ (RTL/LTR) و تفکیک امتیاز ۶ لایه سلامت.
-- **۲۴ پروب DPI و سپر مقابله با وضعیت فعلی همراه اول (`sni_end_shift`، `hdr_mid_sni`، `tls12_normal`):**
-  تشخیص افت دسترسی هاپ ۳ (`ISP_ACCESS_HOP_LOSS_DEGRADATION`)، قطع آپلود بین‌الملل (`INTL_UPLOAD_STALL_CHOKE`) و سقوط `split_2b` (`TCP_SPLIT_2B_BLOCKED_REC_REQUIRED`)، رفع خطای کاذب `AltPortsBlocked` و جلوگیری از تشخیص اشتباه روی سرورهای باز اروپا/آمریکا هنگام انتخاب `-region ir`.
-- **DoH آی‌پی خالص روی HTTP/2، استخر `Reality SNI` و اسنیپت یک‌کلیکی Hiddify / Xray:**
-  فعال‌سازی HTTP/2 برای `8.8.8.8`، `9.9.9.9` و `94.140.14.14`، پویش `cloudflare.com` / `cdn.jsdelivr.net` / `microsoft.com` / `dns.google` و افزودن خودکار `doh_fallbacks` و `loss_resilient_mux: true` در خروجی آماده کپی.
-- **ابزار مقایسه گزارش‌ها (`filternet-go diff old.json new.json [--json]`):**
-  نمایش دقیق تغییرات امتیاز، لایه‌ها، سرعت داخلی/بین‌المللی، تگ‌های DPI و تکنیک‌های دورزدن بین دو ممیزی.
-- **مجموعه تست‌های تهاجمی DPI و کشف «تله ضدفرگمنت» (`split_5b`, `rec_hdr_split`, `rec_split_10`, `sni_upper_mixed`, `pad_before_sni`, `clean_sni_reality`):**
-  به‌طور خودکار تله ضدفرگمنت اپراتور روی کلودفلر (جایی که `rec_split_2/5` باعث ریست جعلی حتی روی `cloudflare.com` می‌شود) را کشف کرده و فوراً برش ریز زیر ۵ بایت هدر TLS (`tlshello,1-5,5-15`)، شکستن هدر ۲+۳ بایتی، میکرورکورد ۱۰تایی و تغییر حروف SNI را امتحان و پیشنهاد می‌دهد.
-- **کارت آموزشی و نقشه دقیق دورزدن داخل گزارش HTML (`AggressivePlaybook`):**
-  برچسب دقیق رفتار فیلترینگ (`DPIFingerprint`)، مقایسه روش‌های موفق و شکست‌خورده، راهنمای قدم‌به‌قدم آموزشی و تنظیمات آماده کپی برای Hiddify / Xray (شامل بوت‌استرپ سالم `TCP/53` روی `1.1.1.1`، `8.8.8.8` و `9.9.9.9` هنگام مسدودیت کامل DoH/DoT) را تولید می‌کند.
-- **اصلاح پایداری روی اینترنت موبایل و مسیریابی چندکارته (`DetectGatewayForSource` + اجرای مرحله‌ای):**
-  جداسازی زمانی تست‌های DPI از دانلودهای حجیم Fastly، شناسایی دقیق گیت‌وی بر اساس `-source-ip` و پشتیبانی روان از لینک‌های موبایل `4G+` با پهنای باند محدود.
-- **موتور مستقل Pure Go بدون هیچ پکیج خارجی (`pkg/filternet`) + ابزار مستقل `cmd/filternet-go`:**
-  آماده اجرا با یک فراخوانی تابع `filternet.RunToHTML(ctx, opts)` در هسته **`hiddify-core` / `sing-box` / اندروید / iOS / دسکتاپ** همراه با هوک‌های `SocketProtector` و `CustomDialContext` (بدون تغییر یا وابستگی به ابزار مستقل پایتون). ببینید: **[راهنمای اتصال هیدیفای (HIDDIFY_INTEGRATION.md)](docs/HIDDIFY_INTEGRATION.md)**.
-- **گزارش کاملاً آفلاین و دوزبانه HTML (`RunToHTML`):**
-  دارای کلید تغییر زنده `فارسی / English`، خروجی آماده چاپ و PDF برای شکایت `195.cra.ir`، نمودار برداری `SVG` سرعت، تفکیک خطای آنتن/داخلی/فیلترینگ و امضای `SHA-256`.
-- **تست سرعت داخل کشور (`IR`) در برابر خارج از کشور (`EXT`):**
-  مقایسه دقیق دانلود و آپلود چندجریانه، پینگ `p50`/`p95`، جیتر و Packet Loss بین سرورهای داخلی و بین‌المللی.
-- **منوی تعاملی دوزبانه (`filternet menu --lang fa`)** بدون نیاز به حفظ کردن دستورات ترمینال، با پشتیبانی مخفی‌سازی خودکار IP (`--redact`).
-- **نصب یک‌دستوری** برای **Windows**، **macOS**، **Linux** و **Android (Termux)** بدون نیاز به هیچ پکیج اضافی (`Python 3.9+` خالص).
-- **اسکریپت نصب یک‌خطی روی VPS لینوکس (`scripts/vps-setup.sh`)** که دیتاسنتر را از نظر بلک‌هول در ایران می‌سنجد، SNI تمیز `TLS 1.3 + h2` انتخاب می‌کند، `BBR` و فایروال را ست می‌کند و هر تعداد کاربر بخواهید تحویل می‌دهد.
-- **پشتیبانی کامل از `۱۱` پروتکل + فرگمنت Xray:**
-  `vless-reality-vision` · `vless-reality-xhttp` · `vless-reality-grpc` · `vless-ws-cdn` · `vless-xhttp-cdn` · `vmess-ws` · `trojan-tls` · `ss2022` · `hysteria2` · `tuic` · `wireguard`
-- **به‌روزرسانی کامل تست‌های فیلترینگ مطابق موج آذر ۱۴۰۵ (Dec 2026):**
-  تفکیک آنتن/مودم از فیلترینگ هسته، تست `DoQ 853` و `HTTP/3 QUIC 443`، تست `rec_split_5` و کشف قفل جدید **`~41 KB`** در سرورهای `151.101.130.132` و `151.101.66.132` Fastly.
-
-![منوی تعاملی فیلترنت ۲ در محیط واقعی کالی لینوکس](docs/images/01_filternet_overview.png)
-
-## مقایسه زنده مسیر مستقیم ایران در برابر مسیر بدون فیلتر + تست E2E
-
-![مقایسه واقعی گزارش HTML روی همراه اول بدون وی‌پی‌ان در برابر سرور تمیز](docs/images/06_filtering_vs_clean_comparison.png)
-
-![خروجی واقعی تست E2E از پشت وی‌پی‌ان روی همراه اول و عبور موفق Reality + Fragment](docs/images/07_live_e2e_terminal_verification.png)
+<p align="center">
+  <img src="docs/images/filternet_brand_showcase.png" alt="هویت بصری و لوگوی FilterNet v3.0.0" width="100%">
+</p>
 
 ---
 
-## یافته‌های واقعی آذر ۱۴۰۵ (تست از پشت LAN همراه اول `eth0`)
+## قابلیت‌های جدید نسخه ۳.۰.۰ فیلترنت
 
-![خروجی واقعی بررسی فیلترینگ در محیط کالی لینوکس](docs/images/02_how_filtering_breaks_things.png)
-
-| نشانه مشکل | یافته دقیق در بررسی آذر ۱۴۰۵ (Audit V4-LAN) | راه‌حل آماده در FilterNet v2.0 |
-| :--- | :--- | :--- |
-| کندی و قطعی به خاطر آنتن است یا فیلترینگ؟ | مودم/لان `0.0%` افت (`0.59 ms`)، شبکه داخلی `15/15` سالم (`32.61 Mbps`) و مسیر تمیز خارجی (`18.19 Mbps`) هم‌زمان با افت `16.7%–23.3%` روی VPN | بخش `[0]` علت‌یابی سه‌لایه (`filternet probe`) |
-| سایت‌ها و VPN به سرور نمی‌رسند | DNS جعلی در کپچر از `102` به **`176` (`+72.5%`)** جهش کرد و رکورد `HTTPS` از `22` به `8` سقوط کرد؛ `DoT 0/7`، `DoH دامنه 0/5`، `DoQ 0/2` و `HTTP/3 0/6` | `filternet dns-config --target apple\|android\|chrome\|crossplatform\|systemd` |
-| دانلود `apt` و `pip` وسط کار قفل می‌شود | نود `151.101.18.132` روی **`5.5 KB`** (با **`75`** ارسال مجدد) و دو نود **`151.101.130.132`** و **`151.101.66.132`** روی **`~41 KB`** قفل می‌کنند؛ فقط **`146.75.118.132`** سالم است (`1.71 Mbps`) | `sudo filternet hosts-pin apply` (تست کامل فایل کامل قبل از پین کردن) |
-| قطع ارتباط ناگهانی وسط لود سایت | **`143`** بسته جعلی `TCP RST` با `TTL=60` (`86.7%`) در `51.03 ms`؛ `ECH GREASE = 0/18` ولی `rec_split_2/5 = 11/18` | کانفیگ خودکار `Xray Fragment` + `Reality Vision` + `XHTTP` |
-| بعضی سرورهای ابری اصلاً پینگ یا سرعت نمی‌دهند | قطع **`35.6%` (`21/59`)**: `Linode 5/6`، `DigitalOcean 6/7`، `OVH 4/5` با حلقه روتر `10.71.111.x` تا `7,628 ms` و افت `75%` | `filternet server audit` و سوئیچ خودکار به پروفایل `iran-cdn-rescue` |
+- **محیط گرافیکی شیشه‌ای (`FilterNet Desktop Studio`) برای ویندوز، لینوکس و مک:**
+  باینری تک‌فایلی خالص Go (`CGO_ENABLED=0` بدون وابستگی خارجی و بدون CDN) با تم **Glassmorphism** دوگانه تاریک و روشن، فونت‌های آفلاین `Vazirmatn` و `JetBrains Mono`، لوگوی اختصاصی **منشور سایبری (Cyber-Prism)**، اسکن زنده (SSE)، ماتریس ۲۴ پروب DPI، تاریخچه گزارش‌ها، مقایسه ممیزی‌ها و دکمه ساخت میانبر دسکتاپ (`filternet-desktop` یا `filternet-go gui` یا `filternet gui`).
+- **تنظیم خودکار پنل‌ها همراه با پیش‌نمایش Diff، بکاپ محلی و Rollback:**
+  پشتیبانی کامل از **3x-ui / x-ui (سنایی)**، **Marzban (مرزبان)**، **Marzneshin (مرزنشین)**، **PasarGuard (پاسارگاد)**، **Hiddify Panel (هیدیفای)** و فایل خام **Xray / Sing-box JSON**.
+- **اجرای خودکار روی سرور VPS با SSH یا اسکریپت `filternet-vps-tune.sh`:**
+  تشخیص و پچ خودکار پنل‌های نصب‌شده روی سرور، فعال‌سازی `BBR` / `fq` / `TCP Fast Open` / `MTU probing` و پین اختیاری نود سالم Fastly با بکاپ در `/var/backups/filternet-*`.
+- **بهینه‌ساز سابسکریپشن، لینک و WireGuard بدون نیاز به دسترسی سرور:**
+  تغییر خودکار SNIهای مسدود، افزودن فرگمنت TLS، تنظیم `fp=chrome` و `alpn=h2,http/1.1`، انتقال پروتکل‌های مسدود UDP/QUIC به انتهای لیست و تولید خروجی **Links / Config**، **Base64 Sub**، **Hiddify / Sing-box JSON** و **Xray Client JSON**.
 
 ---
 
-## ممیزی و راه‌اندازی سرور + تولید کانفیگ چندکاربره با QR
+## تصاویر محیط گرافیکی نسخه دسکتاپ (`Glassmorphism v3.0.0`)
 
-![پیشنمایش ممیزی و نصب تطبیقی سرور VPS در کالی لینوکس](docs/images/03_tools_and_fixes_preview.png)
+| داشبورد و اسکنر زنده — تم تاریک فارسی | داشبورد و اسکنر زنده — تم روشن انگلیسی |
+| :---: | :---: |
+| ![محیط تاریک FilterNet Studio](docs/images/08_studio_scanner_dark_fa.png) | ![محیط روشن FilterNet Studio](docs/images/09_studio_scanner_light_en.png) |
 
-![خروجی ساخت کانفیگ چندپروتکلی با QR کد قابل اسکن گوشی](docs/images/04_cross_platform_quickstart.png)
+| تنظیم خودکار پنل 3x-ui همراه با Diff و بکاپ | اسکریپت خودکار VPS و SSH |
+| :---: | :---: |
+| ![تنظیم خودکار پنل 3x-ui](docs/images/10_studio_panel_tuner_fa.png) | ![اسکریپت VPS و SSH](docs/images/11_studio_vps_ssh_fa.png) |
 
-### نصب یک‌دستوری (Windows / macOS / Linux / Android-Termux)
+| بهینه‌ساز سابسکریپشن (`Hiddify / Sing-box`) | مقایسه دو گزارش ممیزی (`Diff`) |
+| :---: | :---: |
+| ![بهینه‌ساز سابسکریپشن](docs/images/12_studio_sub_optimizer_fa.png) | ![مقایسه گزارش‌ها](docs/images/13_studio_report_diff_fa.png) |
+
+---
+
+## دانلود و نصب سریع (۳ روش)
+
+### روش ۱: دانلود مستقیم فایل آماده دسکتاپ (ساده‌ترین راه)
+از صفحه **[GitHub Releases (`v3.0.0`)](https://github.com/v7lthronyx1/filternet/releases/latest)** باینری سیستم‌عامل خودتان را همراه با `SHA256SUMS.txt` دانلود کنید:
+
+- **ویندوز ۱۰ و ۱۱:** `filternet-desktop-windows-amd64.exe` (یا `arm64.exe`) — دو بار کلیک کنید.
+- **لینوکس:** `filternet-desktop-linux-amd64` (یا `arm64`):
+  ```bash
+  chmod +x filternet-desktop-linux-amd64
+  ./filternet-desktop-linux-amd64 -lang fa
+  ```
+- **مک (اپل‌سیلیکون / اینتل):** `filternet-desktop-macos-arm64` (یا `amd64`):
+  ```bash
+  chmod +x filternet-desktop-macos-arm64
+  xattr -dr com.apple.quarantine filternet-desktop-macos-arm64
+  ./filternet-desktop-macos-arm64 -lang fa
+  ```
+
+### روش ۲: نصب یک‌دستوری (CLI + دانلود خودکار محیط دسکتاپ)
 
 **ویندوز (PowerShell):**
 ```powershell
 irm https://raw.githubusercontent.com/v7lthronyx1/filternet/main/install.ps1 | iex
+filternet-desktop
 filternet menu --lang fa
 ```
 
 **مک، لینوکس و اندروید (Termux):**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/install.sh | bash
+filternet-desktop
 filternet menu --lang fa
 ```
 
-**راه‌اندازی تک‌دستوری روی سرور VPS جدید لینوکس (برای مثال برای ۵ کاربر):**
+### روش ۳: ساخت از سورس Go (`Go 1.22+` بدون وابستگی)
 ```bash
+git clone https://github.com/v7lthronyx1/filternet.git
+cd filternet
+bash scripts/build-desktop.sh dist
+./dist/filternet-desktop-linux-amd64 -lang fa
+```
+
+---
+
+## آموزش کامل بخش‌های FilterNet Studio و پنل‌ها
+
+برای راهنمای فیلدبه‌فیلد به همراه نکات امنیتی، صفحه **[docs/DESKTOP_STUDIO_GUIDE.md](docs/DESKTOP_STUDIO_GUIDE.md)** را ببینید.
+
+### ۱. اسکن زنده و داشبورد جرم‌شناسی
+1. **پروفایل منطقه** (`ir` و غیره) را انتخاب کنید. اگر VPN روشن است، از منوی **کارت شبکه / IP مبدا** اینترنت واقعی خودتان (مثل `eth0` یا USB tether) را انتخاب کنید تا فیلترنت بدون قطع VPN مسیر واقعی اپراتور را بسنجد.
+2. تیک **مخفی‌سازی IP** را روشن نگه دارید و **شروع اسکن زنده** را بزنید.
+3. نتیجه شامل امتیاز سلامت ۰ تا ۱۰۰، تفکیک سه‌لایه (مودم / شبکه داخلی / بین‌الملل و DPI)، نمودار ۶ لایه سلامت، ماتریس ۲۴ پروب DPI با فیلتر `ALL`/`PASS`/`RST`/`DROP` و استخر `Reality SNI` نمایش داده می‌شود.
+4. می‌توانید فایل HTML/PDF آماده ثبت شکایت در سامانه `195.cra.ir` را دانلود کنید یا با **ارسال به تنظیم پنل ←** مستقیم به بخش سرور بروید.
+
+### ۲. اعمال خودکار تنظیمات روی سرور و پنل‌ها (`Backup` + `Diff` + `Rollback`)
+1. در بالای صفحه، پلن پیشنهادی **TunePlan** (شامل `Reality SNI`، `Fragment Length/Interval`، `Primary Bare-IP DoH`، `Mux`، اولویت پایین UDP/QUIC و `BBR`) را بررسی یا ویرایش کنید. همچنین پریست‌های آماده `mci-loss-2026`، `irancell-antifrag-2026` و `tci-http302-2026` موجود است.
+2. یکی از پنل‌ها را انتخاب کنید:
+   - **`3x-ui / x-ui (سنایی)`:** آدرس پنل + نام کاربری/رمز (و کد `2FA` اختیاری) یا Session Cookie.
+   - **`Marzban (مرزبان)` / `PasarGuard (پاسارگاد)`:** آدرس پنل + نام کاربری/رمز یا توکن.
+   - **`Marzneshin (مرزنشین)`:** مانند مرزبان، به‌همراه نام اختیاری `Backend`.
+   - **`Hiddify Panel (هیدیفای)`:** آدرس پنل + `Hiddify-API-Key` (نمایش تغییرات و تولید دستورات `hiddifypanel set-setting` و `hiddify apply`).
+   - **`Xray JSON` / `Sing-box JSON`:** ویرایش آفلاین فایل خام بدون اتصال به سرور.
+3. همیشه ابتدا **تست اتصال و پیش‌نمایش Diff** را بزنید، تغییرات (`+`/`-`) را بررسی کنید و سپس **بکاپ و اعمال خودکار** را اجرا کنید. بکاپ محلی در سیستم‌عامل ذخیره می‌شود و با دکمه **Rollback** هر زمان قابل بازگردانی است.
+
+### ۳. اسکریپت خودکار VPS و اجرای SSH
+در تب **SSH و اسکریپت خودکار VPS** می‌توانید اسکریپت `filternet-vps-tune.sh` را دانلود یا با مشخصات SSH ابتدا به‌صورت **Dry-Run** بررسی و سپس روی سرور اعمال کنید. فایل‌های ویرایش‌شده سرور داخل `/var/backups/filternet-*` ذخیره می‌شوند.
+
+### ۴. بهینه‌ساز سابسکریپشن و کانفیگ کلاینت (بدون دسترسی سرور)
+لینک‌های `vless://`، `vmess://`، `trojan://`، `hy2://`، `tuic://`، `ss://`، متن Base64، آدرس سابسکریپشن، فایل WireGuard `.conf` یا JSON خام را وارد کرده و **بهینه‌سازی خودکار** را بزنید؛ خروجی در ۴ تب **Links / Config**، **Base64 Sub**، **Hiddify / Sing-box** و **Xray Client** آماده کپی است.
+
+---
+
+## جدول کامل دستورات خط فرمان (`v3.0.0`)
+
+```bash
+filternet-desktop -addr 127.0.0.1:18780 -lang fa -load-report report.json
+filternet-go gui -lang fa
+filternet-go -region ir -i eth0 -redact -lang fa -json report.json -o report.html
+filternet-go diff old.json new.json -lang fa
+filternet-go tune -from-report report.json -panel 3x-ui -url https://panel.example.com:2053 -user admin -pass secret
+filternet-go tune -from-report report.json -panel 3x-ui -url https://panel.example.com:2053 -user admin -pass secret -apply
+filternet-go tune -from-report report.json -panel marzban -url https://panel.example.com -user admin -pass secret -apply
+filternet-go tune -from-report report.json -panel marzneshin -url https://panel.example.com -user admin -pass secret -backend xray -apply
+filternet-go tune -from-report report.json -panel hiddify -url https://panel.example.com/secret -token API_KEY
+filternet-go tune -from-report report.json -rollback ~/.config/filternet/backups/BACKUP.json -user admin -pass secret
+filternet-go tune -from-report report.json -gen-vps-script filternet-vps-tune.sh
+filternet-go tune -from-report report.json -ssh root@203.0.113.10 -ssh-key ~/.ssh/id_ed25519 -apply
+filternet-go tune -from-report report.json -rewrite-sub links.txt -out tuned.txt
+```
+
+**دستورات پایتون و استقرار تک‌دستوری VPS:**
+```bash
+filternet                                                                # باز کردن منوی تعاملی فارسی/انگلیسی
+filternet gui --lang fa                                                  # اجرای محیط دسکتاپ از طریق CLI پایتون
+filternet probe -i eth0 --redact                                         # تست کامل سه‌لایه، DNS، DoQ/QUIC، DPI، Fastly و کلودها
+sudo filternet hosts-pin apply                                           # پین کردن نود سالم Fastly و رفع قفل 5.5 KB و 41 KB
+filternet wg-prepare raw.conf -o clean.conf                              # بهینه‌سازی WireGuard (MTU 1280 و Keepalive 25)
+filternet dns-config --target android                                    # تنظیم DoH خالص برای اندروید / apple / chrome / systemd
+filternet gen --ip 203.0.113.10 --protocols all --count 3 --qr -o ./out  # تولید ۱۱ پروتکل با Xray Fragment و QR برای ۳ کاربر
+sudo filternet server add-user --users sara,reza                         # اضافه کردن کاربر جدید به سرور مستقرشده
+sudo filternet server list                                               # مشاهده لیست کاربران و وضعیت سرویس‌ها
 curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/scripts/vps-setup.sh | sudo bash -s -- --count 5 --qr
 ```
 
-### دستورات پرکاربرد روزانه
+---
 
-```bash
-filternet                                                                # باز کردن منوی تعاملی فارسی/انگلیسی
-filternet probe -i eth0 --redact                                         # تست کامل سه‌لایه، DNS، DoQ/QUIC، DPI، Fastly و کلودها بدون لو رفتن IP
-sudo filternet hosts-pin apply                                           # پین کردن نود سالم Fastly و رفع قفل 5.5 KB و 41 KB در apt و pip
-filternet wg-prepare raw.conf -o clean.conf                              # استانداردسازی فایل WireGuard (تنظیم MTU 1280 و Keepalive 25)
-filternet dns-config --target android                                    # راهنمای DoH خالص 1.1.1.1 برای اندروید (و apple / chrome / systemd)
-filternet gen --ip 203.0.113.10 --protocols all --count 3 --qr -o ./out  # تولید تمام ۱۱ پروتکل با Xray Fragment و QR برای ۳ کاربر
-sudo filternet server add-user --users sara,reza                         # اضافه کردن کاربر جدید به سرور مستقرشده
-sudo filternet server list                                               # مشاهده لیست کاربران، پورت‌ها و وضعیت سرویس‌ها
-```
+## قابلیت‌های کلیدی هسته و یافته‌های واقعی آذر ۱۴۰۵
+
+- **موتور خالص Go بدون وابستگی (`pkg/filternet`)** آماده اجرا داخل `hiddify-core` / `sing-box` / اندروید / iOS با `filternet.RunToHTML(ctx, opts)`.
+- **۲۴ پروب زنده DPI** (شامل `sni_end_shift`، `hdr_mid_sni`، `split_5b`، `rec_hdr_split`، `rec_split_10`، `sni_upper_mixed`، `pad_before_sni`، `clean_sni_reality`) برای کشف «تله ضدفرگمنت» و `TCP_SPLIT_2B_BLOCKED_REC_REQUIRED`.
+- **گزارش HTML کاملاً آفلاین و واکنش‌گرا (`390px`)** با تم تاریک/روشن، فونت تعبیه‌شده، استخر `Reality SNI` و امضای `SHA-256`.
+
+![مقایسه واقعی گزارش HTML روی همراه اول بدون وی‌پی‌ان در برابر سرور تمیز](docs/images/06_filtering_vs_clean_comparison.png)
+
+![خروجی واقعی تست E2E از پشت وی‌پی‌ان روی همراه اول و عبور موفق Reality + Fragment](docs/images/07_live_e2e_terminal_verification.png)
+
+| نشانه مشکل | یافته دقیق در بررسی آذر ۱۴۰۵ (Audit V4-LAN) | راه‌حل آماده در FilterNet |
+| :--- | :--- | :--- |
+| کندی و قطعی به خاطر آنتن است یا فیلترینگ؟ | مودم/لان `0.0%` افت (`0.59 ms`)، شبکه داخلی `15/15` سالم (`32.61 Mbps`) و مسیر تمیز خارجی (`18.19 Mbps`) هم‌زمان با افت `16.7%–23.3%` روی VPN | علت‌یابی سه‌لایه در داشبورد و `filternet probe` |
+| سایت‌ها و VPN به سرور نمی‌رسند | DNS جعلی در کپچر از `102` به **`176` (`+72.5%`)** جهش کرد و رکورد `HTTPS` از `22` به `8` سقوط کرد؛ `DoT 0/7`، `DoH دامنه 0/5`، `DoQ 0/2` و `HTTP/3 0/6` | `filternet dns-config --target apple\|android\|chrome\|crossplatform\|systemd` |
+| دانلود `apt` و `pip` وسط کار قفل می‌شود | نود `151.101.18.132` روی **`5.5 KB`** (با **`75`** ارسال مجدد) و دو نود **`151.101.130.132`** و **`151.101.66.132`** روی **`~41 KB`** قفل می‌کنند؛ فقط **`146.75.118.132`** سالم است (`1.71 Mbps`) | `sudo filternet hosts-pin apply` یا گزینه Fastly Pin در اسکریپت VPS |
+| قطع ارتباط ناگهانی وسط لود سایت | **`143`** بسته جعلی `TCP RST` با `TTL=60` (`86.7%`) در `51.03 ms`؛ `ECH GREASE = 0/18` ولی `rec_split_2/5 = 11/18` | تیون خودکار فرگمنت (`tlshello,10-30,1-5` / `10-20,10-20`) + `Reality Vision / XHTTP` |
+| بعضی سرورهای ابری اصلاً پینگ یا سرعت نمی‌دهند | قطع **`35.6%` (`21/59`)**: `Linode 5/6`، `DigitalOcean 6/7`، `OVH 4/5` با حلقه روتر `10.71.111.x` تا `7,628 ms` و افت `75%` | `filternet server audit` و سوئیچ خودکار به پروفایل `iran-cdn-rescue` |
+
+![منوی تعاملی فیلترنت در محیط واقعی کالی لینوکس](docs/images/01_filternet_overview.png)
+
+![خروجی ساخت کانفیگ چندپروتکلی با QR کد قابل اسکن گوشی](docs/images/04_cross_platform_quickstart.png)
 
 ---
 
 ## مستندات تکمیلی و لایسنس
 
+- **[راهنمای کامل محیط دسکتاپ، پنل‌ها و SSH (`DESKTOP_STUDIO_GUIDE.md`)](docs/DESKTOP_STUDIO_GUIDE.md)**
 - [راهنمای اتصال به Hiddify / Go Core (`pkg/filternet`)](docs/HIDDIFY_INTEGRATION.md)
 - [راهنمای ساده قدم‌به‌قدم فارسی](docs/BEGINNERS_GUIDE_FA.md) · [Plain-Language Guide (EN)](docs/BEGINNERS_GUIDE_EN.md)
 - [راهنمای جامع سیستم‌عامل‌ها (Windows, macOS, Linux, Android/Termux)](docs/CROSS_PLATFORM_GUIDE.md)
-- [گزارش فنی و آماری چهارمرحله‌ای همراه اول (`AS197207`) تا آذر ۱۴۰۵](docs/MCI_FORENSIC_FINDINGS.md)
+- [گزارش فنی همراه اول (`AS197207`) تا آذر ۱۴۰۵](docs/MCI_FORENSIC_FINDINGS.md) · [یافته‌های V6 همراه اول](docs/MCI_V6_FORENSIC_FINDINGS.md) · [یافته‌های ADSL مخابرات](docs/TCI_ADSL_FORENSIC_FINDINGS.md)
 - اگر برای ثبت شکایت رسمی در سامانه **۱۹۵** یا تحلیل `PCAPNG` و PDF مستندسازی نیاز دارید، از پروژه مکمل **[shitnet](https://github.com/v7lthronyx1/shitnet)** استفاده کنید.
 
 هیچ کلید خصوصی، IP مشترک یا فایل کپچر خامی در این مخزن قرار ندارد ([SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md)).

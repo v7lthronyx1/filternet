@@ -436,7 +436,7 @@ func ProbeWSUpgrade(ctx context.Context, pn *ProbeNet, ip, sni string, timeout t
 		_ = tconn.Close()
 		return res
 	}
-	req := "GET / HTTP/1.1\r\nHost: " + sni + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nUser-Agent: FilterNet/2.6.0\r\n\r\n"
+	req := "GET / HTTP/1.1\r\nHost: " + sni + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nUser-Agent: FilterNet/" + Version + "\r\n\r\n"
 	if _, err := tconn.Write([]byte(req)); err != nil {
 		res.RTTMs = round2(float64(time.Since(t0).Microseconds()) / 1000.0)
 		res.Err = CompactNetErr(err)

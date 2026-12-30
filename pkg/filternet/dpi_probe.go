@@ -452,7 +452,7 @@ func HTTPHostProbe(ctx context.Context, pn *ProbeNet, ip, host string, timeout t
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(timeout))
-	req := fmt.Sprintf("GET / HTTP/1.1\r\nHost: %s\r\nUser-Agent: FilterNet/2.6.0\r\nConnection: close\r\n\r\n", host)
+	req := fmt.Sprintf("GET / HTTP/1.1\r\nHost: %s\r\nUser-Agent: FilterNet/%s\r\nConnection: close\r\n\r\n", host, Version)
 	if _, err := conn.Write([]byte(req)); err != nil {
 		if isConnReset(err) {
 			res.BlockSig = "TCP_RST_ON_HTTP"
