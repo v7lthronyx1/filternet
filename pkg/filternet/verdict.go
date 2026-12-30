@@ -408,7 +408,9 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 	}
 
 	st := rep.Speedtest
-	localRealLoss := st.LocalGateway.Target != "" &&
+	localRealLoss := st.LocalGateway.Sent > 0 &&
+		st.LocalGateway.Target != "" &&
+		!strings.HasPrefix(st.LocalGateway.Target, "127.") &&
 		((st.LocalGateway.LossPct >= 25 && st.LocalGateway.LossPct < 100) ||
 			(st.LocalGateway.LossPct >= 25 && (st.DomesticTier.LossPct >= 15 || !st.DomesticTier.OK)))
 	accessShared := st.ForeignTier.Sent == 0 || !st.ForeignTier.OK || st.ForeignTier.LossPct >= 10 || st.ForeignTier.MedianMs >= 110

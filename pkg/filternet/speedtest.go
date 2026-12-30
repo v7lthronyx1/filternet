@@ -8,6 +8,9 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"os/exec"
+	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,7 +87,7 @@ func MeasureTCPBurst(ctx context.Context, pn *ProbeNet, label, ip string, port, 
 		if err == nil {
 			_ = conn.Close()
 			samples = append(samples, rtt)
-		} else if acceptRefused && rtt > 0 && rtt < 60 && !isTimeoutErr(err) {
+		} else if acceptRefused && rtt > 0 && ((isConnRefusedErr(err) && rtt < 250) || (rtt < 60 && !isTimeoutErr(err))) {
 			samples = append(samples, rtt)
 		} else {
 			lastErr = CompactNetErr(err)
@@ -571,25 +574,178 @@ func RunSpeedtestComparison(ctx context.Context, pn *ProbeNet, duration time.Dur
 	return RunSpeedtestComparisonWithRegion(ctx, pn, nil, duration, redact)
 }
 
+var (
+	pingTimeRE = regexp.MustCompile(`(?i)time\s*([=<])\s*([\d.]+)\s*ms`)
+	pingLossRE = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)%\s*(?:packet\s+)?loss`)
+)
+
+func parsePingBurstOutput(out string, count int) LatencyTier {
+	tier := LatencyTier{
+		Sent: count,
+	}
+	var samples []float64
+	for _, m := range pingTimeRE.FindAllStringSubmatch(out, -1) {
+		val, err := strconv.ParseFloat(m[2], 64)
+		if err != nil {
+			continue
+		}
+		if m[1] == "<" && val <= 1 {
+			val = 0.5
+		}
+		samples = append(samples, round2(val))
+	}
+	rx := len(samples)
+	if count <= 0 {
+		count = rx
+	}
+	tier.Sent = count
+	tier.Received = rx
+	tier.SamplesMs = samples
+	if lm := pingLossRE.FindStringSubmatch(out); len(lm) == 2 {
+		if lp, err := strconv.ParseFloat(lm[1], 64); err == nil {
+			tier.LossPct = round2(lp)
+		}
+	} else if count > 0 {
+		missing := count - rx
+		if missing < 0 {
+			missing = 0
+		}
+		tier.LossPct = round2(100.0 * float64(missing) / float64(count))
+	}
+	if rx == 0 {
+		tier.Err = "TIMEOUT"
+		return tier
+	}
+	tier.OK = true
+	tier.MedianMs = medianFloat64(samples)
+	tier.JitterMs = stdevFloat64(samples)
+	return tier
+}
+
+func MeasureICMPPingBurst(ctx context.Context, pn *ProbeNet, label, ip string, count int, timeout time.Duration) LatencyTier {
+	tier := LatencyTier{
+		Label:  label,
+		Target: ip + " (ICMP)",
+		Sent:   count,
+	}
+	if ip == "" || count <= 0 {
+		tier.LossPct = 100.0
+		tier.Err = "empty target"
+		return tier
+	}
+	pingBin, err := exec.LookPath("ping")
+	if err != nil {
+		tier.LossPct = 100.0
+		tier.Err = "ping binary not found"
+		return tier
+	}
+	timeoutMs := int(timeout.Milliseconds())
+	if timeoutMs < 200 {
+		timeoutMs = 1000
+	}
+	waitSec := int((timeout + 500*time.Millisecond) / time.Second)
+	if waitSec < 1 {
+		waitSec = 1
+	}
+	var args []string
+	switch runtime.GOOS {
+	case "windows":
+		args = []string{"-n", strconv.Itoa(count), "-w", strconv.Itoa(timeoutMs)}
+		if pn != nil && pn.SourceIP != nil {
+			args = append(args, "-S", pn.SourceIP.String())
+		}
+		args = append(args, ip)
+	case "darwin":
+		args = []string{"-n", "-c", strconv.Itoa(count), "-i", "0.2", "-W", strconv.Itoa(timeoutMs)}
+		if pn != nil && pn.SourceIP != nil {
+			args = append(args, "-S", pn.SourceIP.String())
+		}
+		args = append(args, ip)
+	default:
+		args = []string{"-n", "-c", strconv.Itoa(count), "-i", "0.2", "-W", strconv.Itoa(waitSec)}
+		if pn != nil && pn.InterfaceName != "" {
+			args = append(args, "-I", pn.InterfaceName)
+		} else if pn != nil && pn.SourceIP != nil {
+			args = append(args, "-I", pn.SourceIP.String())
+		}
+		args = append(args, ip)
+	}
+	pctx, cancel := context.WithTimeout(ctx, time.Duration(count)*timeout+4*time.Second)
+	defer cancel()
+	outBytes, runErr := exec.CommandContext(pctx, pingBin, args...).CombinedOutput()
+	parsed := parsePingBurstOutput(string(outBytes), count)
+	parsed.Label = label
+	parsed.Target = ip + " (ICMP)"
+	if !parsed.OK && runErr != nil && parsed.Err == "TIMEOUT" {
+		parsed.Err = CompactNetErr(runErr)
+	}
+	return parsed
+}
+
+func MeasureLocalGateway(ctx context.Context, pn *ProbeNet, gw string, redact bool) LatencyTier {
+	gw = strings.TrimSpace(gw)
+	gwIP := net.ParseIP(gw)
+	if gw == "" || !isValidGatewayIP(gwIP, nil) {
+		return LatencyTier{
+			Label: "Local Gateway",
+			Err:   "gateway unavailable",
+		}
+	}
+	chosenPort := 0
+	for _, port := range []int{80, 443, 53} {
+		conn, rtt, err := pn.DialTCP(ctx, gw, port, 350*time.Millisecond, true)
+		if err == nil {
+			_ = conn.Close()
+			chosenPort = port
+			break
+		}
+		if isConnRefusedErr(err) && rtt > 0 && rtt < 250 {
+			chosenPort = port
+			break
+		}
+	}
+	var tier LatencyTier
+	if chosenPort > 0 {
+		tier = MeasureTCPBurst(ctx, pn, "Local Gateway", gw, chosenPort, 5, 1000*time.Millisecond, true)
+	} else {
+		tier.Label = "Local Gateway"
+		tier.LossPct = 100.0
+	}
+	if chosenPort == 0 || !tier.OK || tier.LossPct >= 25 {
+		icmp := MeasureICMPPingBurst(ctx, pn, "Local Gateway", gw, 5, 1000*time.Millisecond)
+		if icmp.OK && (!tier.OK || icmp.LossPct < tier.LossPct) {
+			tier = icmp
+			if redact {
+				tier.Target = RedactIP(gw) + " (ICMP)"
+			}
+			return tier
+		}
+		if chosenPort == 0 {
+			tier = icmp
+			if redact {
+				tier.Target = RedactIP(gw) + " (ICMP)"
+			}
+			return tier
+		}
+	}
+	if redact && tier.Target != "" {
+		tier.Target = net.JoinHostPort(RedactIP(gw), strconv.Itoa(chosenPort))
+	}
+	return tier
+}
+
 func RunSpeedtestComparisonWithRegion(ctx context.Context, pn *ProbeNet, rc *RegionConfig, duration time.Duration, redact bool) SpeedtestReport {
 	if rc == nil {
 		rc = DefaultGlobalRegionConfig()
 	}
 	rep := SpeedtestReport{}
 	gw := DetectGatewayForSource(pn.SourceIP)
-	if gw == "" {
-		gw = "127.0.0.1"
-	}
 
 	var wg sync.WaitGroup
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		tier := MeasureTCPBurst(ctx, pn, "Local Gateway", gw, 80, 5, 1000*time.Millisecond, true)
-		if redact && tier.Target != "" && !net.ParseIP(gw).IsLoopback() {
-			tier.Target = RedactIP(gw) + ":80"
-		}
-		rep.LocalGateway = tier
+		rep.LocalGateway = MeasureLocalGateway(ctx, pn, gw, redact)
 	}()
 	go func() {
 		defer wg.Done()

@@ -2,7 +2,7 @@
   <img src="docs/images/filternet_logo.svg" alt="FilterNet Logo" width="124" height="124">
 </p>
 
-<h1 align="center">FilterNet v3.0.0 (فیلترنت)</h1>
+<h1 align="center">FilterNet v3.0.1 (فیلترنت)</h1>
 
 <p align="center">
   <strong>Cross-Platform Glassmorphism Desktop Studio (Windows, Linux, macOS) · Multi-Panel Server Auto-Tuner (3x-ui / Marzban / Marzneshin / PasarGuard / Hiddify / VPS SSH) · Subscription &amp; WireGuard Optimizer · Zero-Dependency Go &amp; Python Censorship Forensics</strong>
@@ -38,7 +38,9 @@
 
 ## English Guide
 
-### What Is New in FilterNet v3.0.0?
+### What Is New in FilterNet v3.0.1 / v3.0.0?
+
+- **`v3.0.1` Hotfix (Fixes [#3](https://github.com/v7lthronyx1/filternet/issues/3)):** Native **Windows** (`iphlpapi.dll` `GetIpForwardTable` / `GetBestRoute` + `route print` fallback) and **macOS** (`route -n get`) default gateway detection, multi-port (`80`/`443`/`53`) + ICMP `ping` Tier-1 fallback, Windows `WSAECONNREFUSED` handling, and removal of the false `127.0.0.1:80` loopback probe.
 
 1. **Cross-Platform Pure-Go Desktop Studio (`cmd/filternet-desktop` & `filternet-go gui`):**
    Single-binary chromeless desktop application for **Windows**, **Linux**, and **macOS** (`CGO_ENABLED=0`, zero external Go dependencies, zero CDN). Features a multi-layer **Glassmorphism** Dark & Light theme, live `FA` / `EN` switching with embedded `Vazirmatn` + `JetBrains Mono` WOFF2 fonts, the **Cyber-Prism** vector logo & OS window favicon, real-time SSE scanning, 6-layer breakdown, 24-probe DPI matrix, saved report history, report comparator, and 1-click OS desktop shortcut creation (with icon install on Linux).

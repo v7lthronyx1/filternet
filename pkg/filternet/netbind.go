@@ -4,15 +4,13 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -337,6 +335,17 @@ func (pn *ProbeNet) fetchHTTPPinnedProto(
 	return res
 }
 
+func isConnRefusedErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return true
+	}
+	low := strings.ToLower(err.Error())
+	return strings.Contains(low, "connection refused") || strings.Contains(low, "actively refused")
+}
+
 func CompactNetErr(err error) string {
 	if err == nil {
 		return ""
@@ -351,7 +360,7 @@ func CompactNetErr(err error) string {
 	if errors.Is(err, syscall.ECONNRESET) {
 		return "TCP_RST_INJECTED"
 	}
-	if errors.Is(err, syscall.ECONNREFUSED) {
+	if isConnRefusedErr(err) {
 		return "CONN_REFUSED"
 	}
 	if errors.Is(err, io.EOF) {
@@ -367,7 +376,7 @@ func CompactNetErr(err error) string {
 		if strings.Contains(low, "connection reset") {
 			return "TCP_RST_INJECTED"
 		}
-		if strings.Contains(low, "connection refused") {
+		if strings.Contains(low, "connection refused") || strings.Contains(low, "actively refused") {
 			return "CONN_REFUSED"
 		}
 		return inner
@@ -379,6 +388,9 @@ func CompactNetErr(err error) string {
 	}
 	if strings.Contains(low, "connection reset") {
 		return "TCP_RST_INJECTED"
+	}
+	if strings.Contains(low, "connection refused") || strings.Contains(low, "actively refused") {
+		return "CONN_REFUSED"
 	}
 	if idx := strings.Index(msg, "->"); idx >= 0 {
 		if colon := strings.Index(msg[idx:], ": "); colon >= 0 {
@@ -437,30 +449,156 @@ func DetectActiveInterfaces() []string {
 	return out
 }
 
-func DetectGatewayForSource(srcIP net.IP) string {
-	if srcIP != nil && runtime.GOOS == "linux" {
-		out, err := exec.Command("ip", "-4", "route", "get", "1.1.1.1", "from", srcIP.String()).Output()
-		if err == nil {
-			fields := strings.Fields(string(out))
-			for i := 0; i < len(fields)-1; i++ {
-				if fields[i] == "via" {
-					if gw := net.ParseIP(fields[i+1]); gw != nil && gw.To4() != nil {
-						return gw.To4().String()
-					}
-				}
+func isValidGatewayIP(ip, srcIP net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	v4 := ip.To4()
+	if v4 == nil || v4.IsUnspecified() || v4.IsLoopback() {
+		return false
+	}
+	if srcIP != nil {
+		if sv4 := srcIP.To4(); sv4 != nil && v4.Equal(sv4) {
+			return false
+		}
+	}
+	return true
+}
+
+func findInterfaceForIP(srcIP net.IP) (string, int) {
+	if srcIP == nil {
+		return "", 0
+	}
+	target := srcIP.To4()
+	if target == nil {
+		return "", 0
+	}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return "", 0
+	}
+	for _, ifi := range ifaces {
+		addrs, err := ifi.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			var ip net.IP
+			switch v := a.(type) {
+			case *net.IPNet:
+				ip = v.IP
+			case *net.IPAddr:
+				ip = v.IP
+			}
+			if ip != nil && ip.To4() != nil && ip.To4().Equal(target) {
+				return ifi.Name, ifi.Index
 			}
 		}
 	}
-	return DetectDefaultGateway()
+	return "", 0
 }
 
-func DetectDefaultGateway() string {
-	f, err := os.Open("/proc/net/route")
-	if err != nil {
+func parseWindowsMIBForwardTable(buf []byte, wantIfIdx uint32, srcIP net.IP) string {
+	if len(buf) < 4 {
 		return ""
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
+	numEntries := binary.LittleEndian.Uint32(buf[0:4])
+	const rowSize = 56
+	maxRows := uint32((len(buf) - 4) / rowSize)
+	if numEntries > maxRows {
+		numEntries = maxRows
+	}
+	bestIfGW := ""
+	bestIfMetric := uint32(0xffffffff)
+	bestAnyGW := ""
+	bestAnyMetric := uint32(0xffffffff)
+	for i := uint32(0); i < numEntries; i++ {
+		off := 4 + int(i)*rowSize
+		dest := binary.LittleEndian.Uint32(buf[off : off+4])
+		mask := binary.LittleEndian.Uint32(buf[off+4 : off+8])
+		if dest != 0 || mask != 0 {
+			continue
+		}
+		gw := net.IPv4(buf[off+12], buf[off+13], buf[off+14], buf[off+15])
+		if !isValidGatewayIP(gw, srcIP) {
+			continue
+		}
+		ifIdx := binary.LittleEndian.Uint32(buf[off+16 : off+20])
+		metric := binary.LittleEndian.Uint32(buf[off+36 : off+40])
+		if wantIfIdx > 0 && ifIdx == wantIfIdx {
+			if bestIfGW == "" || metric < bestIfMetric {
+				bestIfGW = gw.String()
+				bestIfMetric = metric
+			}
+		}
+		if bestAnyGW == "" || metric < bestAnyMetric {
+			bestAnyGW = gw.String()
+			bestAnyMetric = metric
+		}
+	}
+	if bestIfGW != "" {
+		return bestIfGW
+	}
+	return bestAnyGW
+}
+
+func parseWindowsRoutePrint(output string, srcIP net.IP) string {
+	var wantSrc string
+	if srcIP != nil && srcIP.To4() != nil {
+		wantSrc = srcIP.To4().String()
+	}
+	bestSrcGW := ""
+	bestSrcMetric := int(^uint(0) >> 1)
+	bestAnyGW := ""
+	bestAnyMetric := int(^uint(0) >> 1)
+	for _, rawLine := range strings.Split(output, "\n") {
+		fields := strings.Fields(rawLine)
+		if len(fields) < 4 || fields[0] != "0.0.0.0" || fields[1] != "0.0.0.0" {
+			continue
+		}
+		gw := net.ParseIP(fields[2])
+		if !isValidGatewayIP(gw, srcIP) {
+			continue
+		}
+		ifaceIP := fields[3]
+		metric := bestAnyMetric - 1
+		if len(fields) >= 5 {
+			if m, err := strconv.Atoi(fields[4]); err == nil && m >= 0 {
+				metric = m
+			}
+		}
+		if wantSrc != "" && ifaceIP == wantSrc {
+			if bestSrcGW == "" || metric < bestSrcMetric {
+				bestSrcGW = gw.To4().String()
+				bestSrcMetric = metric
+			}
+		}
+		if bestAnyGW == "" || metric < bestAnyMetric {
+			bestAnyGW = gw.To4().String()
+			bestAnyMetric = metric
+		}
+	}
+	if bestSrcGW != "" {
+		return bestSrcGW
+	}
+	return bestAnyGW
+}
+
+func parseDarwinRouteGet(output string) string {
+	for _, rawLine := range strings.Split(output, "\n") {
+		trimmed := strings.TrimSpace(rawLine)
+		if strings.HasPrefix(trimmed, "gateway:") {
+			val := strings.TrimSpace(strings.TrimPrefix(trimmed, "gateway:"))
+			if gw := net.ParseIP(val); isValidGatewayIP(gw, nil) {
+				return gw.To4().String()
+			}
+		}
+	}
+	return ""
+}
+
+func parseProcNetRoute(r io.Reader) string {
+	sc := bufio.NewScanner(r)
 	first := true
 	for sc.Scan() {
 		if first {
@@ -471,11 +609,22 @@ func DetectDefaultGateway() string {
 		if len(fields) >= 3 && fields[1] == "00000000" && fields[2] != "00000000" {
 			raw, decErr := hex.DecodeString(fields[2])
 			if decErr == nil && len(raw) == 4 {
-				return fmt.Sprintf("%d.%d.%d.%d", raw[3], raw[2], raw[1], raw[0])
+				gw := net.IPv4(raw[3], raw[2], raw[1], raw[0])
+				if isValidGatewayIP(gw, nil) {
+					return gw.String()
+				}
 			}
 		}
 	}
 	return ""
+}
+
+func DetectGatewayForSource(srcIP net.IP) string {
+	return detectGatewayForSourceOS(srcIP)
+}
+
+func DetectDefaultGateway() string {
+	return detectDefaultGatewayOS()
 }
 
 func round2(v float64) float64 {

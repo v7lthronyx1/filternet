@@ -101,7 +101,7 @@ func TestMetadataAndBranding(t *testing.T) {
 	if Author != "Aiden Azad" {
 		t.Fatalf("unexpected Author: %s", Author)
 	}
-	if Version != "3.0.0" {
+	if Version != "3.0.1" {
 		t.Fatalf("unexpected Version: %s", Version)
 	}
 	if RepoURL != "https://github.com/v7lthronyx1/filternet" {
@@ -1362,5 +1362,119 @@ func TestV26AdvancedDPIProfileDiffBidiAndHTML(t *testing.T) {
 		euOpenIranRegionRep.Summary.UploadStallDetected ||
 		len(euOpenIranRegionRep.Summary.DPIFingerprint) != 0 {
 		t.Fatalf("open EU/US server with region=ir must remain clean 100/100: %+v", euOpenIranRegionRep.Summary)
+	}
+}
+
+func makeMIBRow(dest, mask, nextHop net.IP, ifIdx, metric uint32) []byte {
+	row := make([]byte, 56)
+	copy(row[0:4], dest.To4())
+	copy(row[4:8], mask.To4())
+	copy(row[12:16], nextHop.To4())
+	binary.LittleEndian.PutUint32(row[16:20], ifIdx)
+	binary.LittleEndian.PutUint32(row[36:40], metric)
+	return row
+}
+
+func TestWindowsMIBForwardTableAndRouteParsers(t *testing.T) {
+	rows := [][]byte{
+		makeMIBRow(net.IPv4(10, 0, 0, 0), net.IPv4(255, 0, 0, 0), net.IPv4(10, 0, 0, 1), 3, 1),
+		makeMIBRow(net.IPv4(0, 0, 0, 0), net.IPv4(0, 0, 0, 0), net.IPv4(127, 0, 0, 1), 1, 1),
+		makeMIBRow(net.IPv4(0, 0, 0, 0), net.IPv4(0, 0, 0, 0), net.IPv4(10, 8, 0, 1), 9, 5),
+		makeMIBRow(net.IPv4(0, 0, 0, 0), net.IPv4(0, 0, 0, 0), net.IPv4(192, 168, 100, 1), 14, 35),
+	}
+	buf := make([]byte, 4+len(rows)*56)
+	binary.LittleEndian.PutUint32(buf[0:4], uint32(len(rows)))
+	for i, r := range rows {
+		copy(buf[4+i*56:], r)
+	}
+	if gw := parseWindowsMIBForwardTable(buf, 14, net.IPv4(192, 168, 100, 7)); gw != "192.168.100.1" {
+		t.Fatalf("expected Wi-Fi gateway 192.168.100.1, got %q", gw)
+	}
+	if gw := parseWindowsMIBForwardTable(buf, 0, nil); gw != "10.8.0.1" {
+		t.Fatalf("expected lowest-metric gateway 10.8.0.1, got %q", gw)
+	}
+	if gw := parseWindowsMIBForwardTable(buf[:10], 14, nil); gw != "" {
+		t.Fatalf("expected empty on truncated MIB table, got %q", gw)
+	}
+
+	routeOut := strings.Join([]string{
+		"IPv4 Route Table",
+		"Active Routes:",
+		"Network Destination        Netmask          Gateway       Interface  Metric",
+		"          0.0.0.0          0.0.0.0         10.8.0.1         10.8.0.2      5",
+		"          0.0.0.0          0.0.0.0    192.168.100.1    192.168.100.7     35",
+		"          0.0.0.0          0.0.0.0        127.0.0.1        127.0.0.1      1",
+	}, "\r\n")
+	if gw := parseWindowsRoutePrint(routeOut, net.IPv4(192, 168, 100, 7)); gw != "192.168.100.1" {
+		t.Fatalf("expected route print match 192.168.100.1, got %q", gw)
+	}
+	if gw := parseWindowsRoutePrint(routeOut, nil); gw != "10.8.0.1" {
+		t.Fatalf("expected route print lowest-metric 10.8.0.1, got %q", gw)
+	}
+
+	darwinOut := "   route to: default\ndestination: default\n       mask: default\n    gateway: 192.168.1.1\n  interface: en0\n"
+	if gw := parseDarwinRouteGet(darwinOut); gw != "192.168.1.1" {
+		t.Fatalf("expected darwin gateway 192.168.1.1, got %q", gw)
+	}
+	procRoute := "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n" +
+		"eth0\t00000000\t0164A8C0\t0003\t0\t0\t100\t00000000\n"
+	if gw := parseProcNetRoute(bytes.NewBufferString(procRoute)); gw != "192.168.100.1" {
+		t.Fatalf("expected proc route gateway 192.168.100.1, got %q", gw)
+	}
+}
+
+func TestPingBurstParserAndLoopbackVerdictGuard(t *testing.T) {
+	winOut := strings.Join([]string{
+		"Reply from 192.168.100.1: bytes=32 time<1ms TTL=64",
+		"Reply from 192.168.100.1: bytes=32 time=2ms TTL=64",
+		"Reply from 192.168.100.1: bytes=32 time=3ms TTL=64",
+		"Reply from 192.168.100.1: bytes=32 time=2ms TTL=64",
+		"Reply from 192.168.100.1: bytes=32 time=1ms TTL=64",
+		"    Packets: Sent = 5, Received = 5, Lost = 0 (0% loss),",
+	}, "\r\n")
+	wt := parsePingBurstOutput(winOut, 5)
+	if !wt.OK || wt.Received != 5 || wt.LossPct != 0 || wt.MedianMs != 2 {
+		t.Fatalf("unexpected windows ping parse: %+v", wt)
+	}
+
+	linOut := "64 bytes from 192.168.100.1: icmp_seq=1 ttl=64 time=1.80 ms\n" +
+		"64 bytes from 192.168.100.1: icmp_seq=2 ttl=64 time=2.20 ms\n" +
+		"5 packets transmitted, 2 received, 60% packet loss, time 800ms\n"
+	lt := parsePingBurstOutput(linOut, 5)
+	if !lt.OK || lt.Received != 2 || lt.LossPct != 60 {
+		t.Fatalf("unexpected linux ping parse: %+v", lt)
+	}
+
+	winRefused := errors.New("dial tcp 192.168.100.1:80: connectex: No connection could be made because the target machine actively refused it.")
+	if !isConnRefusedErr(winRefused) || CompactNetErr(winRefused) != "CONN_REFUSED" {
+		t.Fatalf("expected Windows WSAECONNREFUSED to be recognized as CONN_REFUSED")
+	}
+
+	emptyTier := MeasureLocalGateway(context.Background(), &ProbeNet{}, "", false)
+	if emptyTier.Sent != 0 || emptyTier.Target != "" {
+		t.Fatalf("empty gateway must not fall back to loopback: %+v", emptyTier)
+	}
+	loopTier := MeasureLocalGateway(context.Background(), &ProbeNet{}, "127.0.0.1", false)
+	if loopTier.Sent != 0 || loopTier.Target != "" {
+		t.Fatalf("loopback gateway must be ignored: %+v", loopTier)
+	}
+
+	rep := &Report{
+		Version: Version,
+		Speedtest: SpeedtestReport{
+			LocalGateway: LatencyTier{Label: "Local Gateway", Target: "127.0.0.1:80", Sent: 5, Received: 1, LossPct: 80, MedianMs: 0.8},
+			DomesticTier: LatencyTier{Target: "198.51.100.1:443", Sent: 5, Received: 5, LossPct: 0, MedianMs: 25, OK: true},
+			ForeignTier:  LatencyTier{Target: "1.1.1.1:443", Sent: 5, Received: 5, LossPct: 0, MedianMs: 85, OK: true},
+		},
+		DPI: map[string]TLSResult{
+			"x_normal": {OK: false, Outcome: "TCP_RST_INJECTED", TCPMs: 80, TLSMs: 20},
+		},
+	}
+	sum := BuildDiagnosisSummary(rep)
+	if sum.RootCauseVerdict == "LOCAL_LINK_OR_SIGNAL_WEAK" {
+		t.Fatalf("loopback 127.0.0.1:80 loss must never trigger LOCAL_LINK_OR_SIGNAL_WEAK")
+	}
+	if sum.RootCauseVerdict != "ISP_CORE_FILTERING_CONFIRMED" {
+		t.Fatalf("expected ISP_CORE_FILTERING_CONFIRMED, got %s", sum.RootCauseVerdict)
 	}
 }
