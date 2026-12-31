@@ -14,7 +14,7 @@ import (
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:0", "Loopback bind address for Desktop Studio")
-	lang := flag.String("lang", "fa", "Initial UI language (fa or en)")
+	lang := flag.String("lang", "", "UI language, fa or en (default: the last one used)")
 	noLaunch := flag.Bool("no-launch", false, "Serve UI without launching desktop window")
 	loadReport := flag.String("load-report", "", "Optional FilterNet JSON report to preload")
 	verFlag := flag.Bool("version", false, "Print version and exit")

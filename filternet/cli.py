@@ -1008,7 +1008,9 @@ def build_parser():
 def cmd_gui(args):
     import shutil
     import subprocess
-    extra = ["-addr", args.addr, "-lang", args.lang or "fa"]
+    extra = ["-addr", args.addr]
+    if getattr(args, "lang_given", False):
+        extra.extend(["-lang", args.lang])
     if args.no_launch:
         extra.append("-no-launch")
     if args.load_report:
@@ -1030,6 +1032,7 @@ def cmd_gui(args):
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    args.lang_given = any(a.split("=", 1)[0] == "--lang" for a in (sys.argv[1:] if argv is None else argv))
     if args.cmd == "menu":
         return _run_menu_cli(args)
     if args.cmd is None:

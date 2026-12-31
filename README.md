@@ -2,14 +2,14 @@
   <img src="docs/images/filternet_logo.svg" alt="FilterNet Logo" width="124" height="124">
 </p>
 
-<h1 align="center">FilterNet v3.0.2 (فیلترنت)</h1>
+<h1 align="center">FilterNet v3.1.0 (فیلترنت)</h1>
 
 <p align="center">
-  <strong>Cross-Platform Glassmorphism Desktop Studio (Windows, Linux, macOS) · Multi-Panel Server Auto-Tuner (3x-ui / Marzban / Marzneshin / PasarGuard / Hiddify / VPS SSH) · Subscription &amp; WireGuard Optimizer · Zero-Dependency Go &amp; Python Censorship Forensics</strong>
+  <strong>Cross-Platform Desktop Studio (Windows, Linux, macOS) · Multi-Panel Server Auto-Tuner (3x-ui / Marzban / Marzneshin / PasarGuard / Hiddify / VPS SSH) · Subscription &amp; WireGuard Optimizer · Zero-Dependency Go &amp; Python Censorship Forensics</strong>
 </p>
 
 <p align="center">
-  <strong>نسخه ۳.۰.۰ فیلترنت: محیط گرافیکی شیشه‌ای (Glassmorphism) برای ویندوز، لینوکس و مک · اعمال خودکار تنظیمات روی پنل‌های سنایی، مرزبان، مرزنشین، پاسارگاد و هیدیفای همراه با Diff، بکاپ و Rollback · بهینه‌ساز سابسکریپشن و ۲۴ پروب زنده DPI</strong>
+  <strong>نسخه ۳.۱.۰ فیلترنت: محیط گرافیکی تازه برای ویندوز، لینوکس و مک با بررسی سایت، تست کانفیگ و پایش خودکار · اعمال خودکار تنظیمات روی پنل‌های سنایی، مرزبان، مرزنشین، پاسارگاد و هیدیفای همراه با Diff، بکاپ و Rollback · بهینه‌ساز سابسکریپشن و ۲۴ پروب زنده DPI</strong>
 </p>
 
 <p align="center">
@@ -38,13 +38,23 @@
 
 ## English Guide
 
-### What Is New in FilterNet v3.0.2 / v3.0.1 / v3.0.0?
+### What Is New in FilterNet v3.1.0?
+
+- **Redesigned Desktop Studio:** the scan result is drawn as a 24-strand cable from your device to the global internet. Each strand is one DPI probe, cut at the filter (`RST` or no answer) or passing it. Teal is always the domestic network and violet the international one.
+- **Site check:** enter up to 20 domains and see the step that fails (DNS, connect, TLS or response), so filtering, a site that refuses your country, and forged DNS are told apart.
+- **Config test:** measures latency, packet loss and TLS to the server of up to 60 share links, sorts them, copies the ones that respond, and shows a QR code generated offline. It does not log in, so an expired account can still look reachable.
+- **History, trends and comparison:** saved scans get score and speed charts per ISP. Pick any two to compare them, and import old JSON reports in bulk.
+- **Automatic monitoring:** repeats a quick scan every 15 to 180 minutes while the app is open and reports real changes in filtering.
+- **Readable panel previews:** the diff shows only the lines that change, and **Apply** is enabled only for the settings you previewed.
+- **Fixes:** a stopped scan is no longer saved as a false "weak modem" report; language, theme and scan options are remembered between runs; text in an imported report can no longer run as script in the Studio window.
+
+### Earlier in v3.0.x
 
 - **`v3.0.2` Hiddify Alignment:** Marks unmeasured local gateways (`NotMeasured: true`, e.g. Android/iOS or when `ping` is unavailable) explicitly in `LatencyTier` and HTML/Studio reports (`NOT MEASURED` instead of `ISSUE` + `0.0% loss`), suppresses `ISP_ACCESS_HOP_LOSS_DEGRADATION` when Tier 1 was not measured, and emits Hiddify's real `HiddifyOptions` JSON keys (`remote-dns-address`, `direct-dns-address`, `block-quic`, `tls-tricks`, `mux`) in `BuildHiddifySnippetJSON`.
 - **`v3.0.1` Hotfix (Fixes [#3](https://github.com/v7lthronyx1/filternet/issues/3)):** Native **Windows** (`iphlpapi.dll` `GetIpForwardTable` / `GetBestRoute` + `route print` fallback) and **macOS** (`route -n get`) default gateway detection, multi-port (`80`/`443`/`53`) + ICMP `ping` Tier-1 fallback, Windows `WSAECONNREFUSED` handling, and removal of the false `127.0.0.1:80` loopback probe.
 
 1. **Cross-Platform Pure-Go Desktop Studio (`cmd/filternet-desktop` & `filternet-go gui`):**
-   Single-binary chromeless desktop application for **Windows**, **Linux**, and **macOS** (`CGO_ENABLED=0`, zero external Go dependencies, zero CDN). Features a multi-layer **Glassmorphism** Dark & Light theme, live `FA` / `EN` switching with embedded `Vazirmatn` + `JetBrains Mono` WOFF2 fonts, the **Cyber-Prism** vector logo & OS window favicon, real-time SSE scanning, 6-layer breakdown, 24-probe DPI matrix, saved report history, report comparator, and 1-click OS desktop shortcut creation (with icon install on Linux).
+   Single-binary chromeless desktop application for **Windows**, **Linux**, and **macOS** (`CGO_ENABLED=0`, zero external Go dependencies, zero CDN). Features a Dark & Light theme, live `FA` / `EN` switching with embedded `Vazirmatn` + `JetBrains Mono` WOFF2 fonts, the **Cyber-Prism** vector logo & OS window favicon, real-time SSE scanning, 6-layer breakdown, 24-probe DPI matrix, saved report history, report comparator, and 1-click OS desktop shortcut creation (with icon install on Linux).
 2. **Automatic Server & Multi-Panel Auto-Tuner (`pkg/paneltune` & `filternet-go tune`):**
    Converts any FilterNet JSON report (or built-in operator presets: `mci-loss-2026`, `irancell-antifrag-2026`, `tci-http302-2026`) into an editable `TunePlan` and applies it with **unified Diff preview, automatic local backup, and 1-click Rollback**:
    - **3x-ui / x-ui (Sanaei):** patches Reality `dest` / `serverNames`, `sockopt.tcpFastOpen`, optional port `443` rebind, and `xrayTemplateConfig` (`freedom` fragment outbound + bare-IP DoH/TCP-53 DNS), then restarts Xray.
@@ -59,26 +69,30 @@
 
 ---
 
-### Desktop Studio v3.0.0 Visual Tour
+### Desktop Studio v3.1.0 Visual Tour
 
-| Dark Glassmorphism Dashboard (Persian RTL) | Light Glassmorphism Dashboard (English LTR) |
+| Status, dark theme (Persian RTL) | Status, light theme (English LTR) |
 | :---: | :---: |
-| ![FilterNet Studio Dark Glassmorphism Dashboard](docs/images/08_studio_scanner_dark_fa.png) | ![FilterNet Studio Light Glassmorphism Dashboard](docs/images/09_studio_scanner_light_en.png) |
+| ![FilterNet Studio status page with the 24-strand cable, dark theme](docs/images/08_studio_scanner_dark_fa.png) | ![FilterNet Studio status page with the 24-strand cable, light theme](docs/images/09_studio_scanner_light_en.png) |
 
-| Direct Panel Auto-Tuner (`3x-ui` Diff & Backup) | VPS SSH & Self-Contained `filternet-vps-tune.sh` |
+| Server page: preview of a config change | VPS SSH & Self-Contained `filternet-vps-tune.sh` |
 | :---: | :---: |
-| ![FilterNet Studio 3x-ui Auto-Tuner Diff and Backup](docs/images/10_studio_panel_tuner_fa.png) | ![FilterNet Studio VPS SSH Auto-Script Generator](docs/images/11_studio_vps_ssh_fa.png) |
+| ![FilterNet Studio preview of the changes to an Xray config](docs/images/10_studio_panel_tuner_fa.png) | ![FilterNet Studio VPS SSH Auto-Script Generator](docs/images/11_studio_vps_ssh_fa.png) |
 
-| Subscription Optimizer (`Hiddify / Sing-box` Output) | Longitudinal Report Comparator (`Diff`) |
+| Config tuning and connection test | History, trends and comparison |
 | :---: | :---: |
-| ![FilterNet Studio Subscription Optimizer](docs/images/12_studio_sub_optimizer_fa.png) | ![FilterNet Studio Report Diff Comparator](docs/images/13_studio_report_diff_fa.png) |
+| ![FilterNet Studio config tuning and connection test](docs/images/12_studio_sub_optimizer_fa.png) | ![FilterNet Studio history charts and report comparison](docs/images/13_studio_report_diff_fa.png) |
+
+| Site check |
+| :---: |
+| ![FilterNet Studio site check with the four steps of each domain](docs/images/14_studio_site_check_fa.png) |
 
 ---
 
 ### 3 Ways to Install & Launch
 
 #### 1. Direct Prebuilt Desktop Binaries (No Go / No Python Required)
-Download the single-file executable for your platform from **[GitHub Releases (`v3.0.0`)](https://github.com/v7lthronyx1/filternet/releases/latest)** (with `SHA256SUMS.txt`):
+Download the single-file executable for your platform from **[GitHub Releases](https://github.com/v7lthronyx1/filternet/releases/latest)** (with `SHA256SUMS.txt`):
 
 | Platform | Architecture | Binary |
 | :--- | :--- | :--- |
@@ -129,29 +143,33 @@ For screenshots and field-by-field instructions, see **[docs/DESKTOP_STUDIO_GUID
 
 #### Step 1 — Run Live Diagnostics & Export Offline Evidence
 1. Launch `filternet-desktop` (defaults to `127.0.0.1` loopback with per-session `X-FilterNet-Token` security).
-2. Choose your **Region Profile** (`ir`, `global`, `cn`, `ru`, `tr`, `af`, `id`, `br`). If a VPN is currently active, select your raw ISP network adapter in **Interface / Source IP** (e.g., `eth0` or USB tether) to measure the real carrier line without disabling your VPN.
-3. Keep **Redact IP** enabled before taking screenshots or sharing reports.
-4. Click **Start Live Scan** to execute DNS, DoH/DoT/DoQ, 24 DPI probes, Reality SNI pool checks, Fastly 6-POP downloads, cloud reachability, and domestic vs international speedtests.
-5. Inspect the **3-Tier Fault Attribution**, **6-Layer Breakdown**, and filterable **24-Probe DPI Matrix** (`ALL`, `PASS`, `RST`, `DROP`). Export **HTML / Print-to-PDF** for `195.cra.ir` regulatory complaints, or click **`Send to Panel Tuner →`**.
+2. In **Scan options**, choose your country and, if a VPN is active, your physical network interface (for example `eth0` or USB tether), so the real ISP line is measured without turning the VPN off.
+3. Keep **Hide IP addresses in the report** on before sharing a report.
+4. Press **Start scan**. It covers DNS, DoH/DoT/DoQ, 24 DPI probes, the Reality SNI pool, Fastly 6-POP downloads, cloud reachability, and domestic and international speed.
+5. Read the cable, the score of each layer and the list of methods that get through. Use **Download report** for `195.cra.ir` complaints, or **Apply to my server**.
 
-#### Step 2 — Auto-Tune Your Server Panel (With Diff, Backup & Rollback)
-1. In **Server & Panel Tuner**, review the derived `TunePlan` (`Reality SNI`, `Fragment Length/Interval`, `Primary Bare-IP DoH`, `Loss-Resilient Mux`, `Demote UDP/QUIC`, `Prefer Port 443`, `Linux BBR + TFO`). You can also load built-in presets: `mci-loss-2026`, `irancell-antifrag-2026`, or `tci-http302-2026`.
-2. Pick your panel tile (`3x-ui / x-ui`, `Marzban`, `Marzneshin`, `PasarGuard`, `Hiddify Panel`, `Xray JSON`, or `Sing-box JSON`) and enter URL + credentials (or API key / session cookie).
-3. Always click **`Test & Preview Diff`** first to verify exact unified diff changes.
-4. Click **`Backup & Auto-Apply`**. FilterNet saves a local JSON backup first (`~/.config/filternet/backups/`, `~/Library/Application Support/filternet/backups/`, or `%AppData%\filternet\backups\`), updates the panel, and restarts the service.
-5. Click **`Rollback`** in the Local Backups table at any time to restore the previous config cleanly.
+#### Step 2 — Tune Your Server Panel (With Diff, Backup & Restore)
+1. On the **Server** page, review the suggested settings. **Source** also offers the built-in presets `mci-loss-2026`, `irancell-antifrag-2026` and `tci-http302-2026`.
+2. Pick your panel type (`3x-ui / x-ui`, `Marzban`, `Marzneshin`, `PasarGuard`, `Hiddify Panel`, `Xray JSON` or `Sing-box JSON`) and enter its address and login, API key or session cookie.
+3. Press **Preview changes** and read the lines that change.
+4. Press **Back up and apply**. A JSON backup is saved in `~/.config/filternet/backups/` first, then the panel is updated and restarted.
+5. Press **Restore** next to a backup to go back.
 
-#### Step 3 — Tune Any VPS via SSH or Self-Contained Bash Script
-1. Switch to **VPS SSH / Auto-Script** inside Tab 2.
-2. Select desired steps (`BBR + fq + TFO`, `Auto-patch Hiddify / Marzban / 3x-ui / Xray / Sing-box`, `Restart Panels`, optional `Pin Healthy Fastly POP`).
-3. Click **`Generate VPS Script`** to download/copy `filternet-vps-tune.sh`, or enter your SSH details and run **`SSH Dry-Run`** followed by **`Apply via SSH`**. Modified server files are backed up in `/var/backups/filternet-*`.
+#### Step 3 — Tune Any VPS via SSH or a Bash Script
+1. On the **Server** page, switch to **Server over SSH**.
+2. Choose the changes: BBR and TCP Fast Open, installed panels, panel restart, and an optional healthy Fastly node.
+3. Press **Download script** for `filternet-vps-tune.sh`, or enter the server address and press **Dry run**, then **Apply to server**. Modified files are backed up in `/var/backups/filternet-*`.
 
-#### Step 4 — Optimize Client Subscriptions Without Server Access
-1. Open **Link Optimizer** and paste `vless://`, `vmess://`, `trojan://`, `hy2://`, `tuic://`, `ss://` links, Base64 subscription text, an HTTPS subscription URL, a WireGuard `.conf`, or raw Xray/Sing-box JSON.
-2. Click **`Optimize Now`** and copy output from **Links / Config**, **Base64 Sub**, **Hiddify / Sing-box**, or **Xray Client**.
+#### Step 4 — Tune and Test Configs Without Server Access
+1. On the **Configs** page, paste `vless://`, `vmess://`, `trojan://`, `hy2://`, `tuic://` or `ss://` links, Base64 text, a subscription URL, a WireGuard `.conf`, or raw Xray/sing-box JSON.
+2. Press **Tune** and copy the output as links, Base64, sing-box or Xray JSON.
+3. Press **Test these configs** to measure each server, then **Copy working configs** or show a **QR** code.
 
-#### Step 5 — Compare Reports Over Time (`Diff`)
-Open **Report Diff**, paste an older JSON report and a newer JSON report, and click **`Compare Reports`** to inspect score deltas, domestic/international speed shifts, added/cleared DPI fingerprints, and gained/lost bypasses.
+#### Step 5 — Find Out Why a Site Does Not Open
+On the **Site check** page, enter the domains. The result names the step that fails and whether the cause is filtering, DNS, or the site itself.
+
+#### Step 6 — Follow Changes Over Time
+On the **History** page, tick two scans and press **Compare**. Import older JSON reports with **Add report files**, or start **Automatic monitoring** to be told when filtering changes.
 
 ---
 
@@ -228,10 +246,17 @@ curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/scripts/
 
 ## راهنمای کامل فارسی
 
-### چه چیزهایی در نسخه ۳.۰.۰ فیلترنت جدید است؟
+### تازه‌های نسخه ۳.۱.۰
 
-۱. **محیط گرافیکی دسکتاپ Glassmorphism برای ویندوز، لینوکس و مک (`cmd/filternet-desktop` و `filternet-go gui`):**
-   باینری تک‌فایلی خالص Go (`CGO_ENABLED=0` بدون هیچ وابستگی خارجی و بدون CDN) با تم شیشه‌ای دوگانه **تاریک و روشن**، کلید تغییر زنده **`فارسی / English`**، فونت‌های آفلاین `Vazirmatn` و `JetBrains Mono`، لوگوی اختصاصی **منشور سایبری (Cyber-Prism)**، اسکن زنده (SSE)، ماتریس ۲۴ پروب DPI، تاریخچه اسکن‌ها، مقایسه ممیزی‌ها و دکمه ساخت میانبر دسکتاپ همراه با آیکون.
+- **طراحی تازه:** نتیجه اسکن به شکل کابلی ۲۴ رشته‌ای دیده می‌شود که هر رشته‌اش یک روش اتصال است و پشت فیلتر قطع می‌شود یا از آن رد می‌شود.
+- **بررسی سایت:** معلوم می‌کند سایت فیلتر است، خودش راه نمی‌دهد، یا فقط DNS دستکاری شده است.
+- **تست کانفیگ:** تأخیر، افت بسته و TLS تا سرور هر لینک، همراه با کپی کانفیگ‌های سالم و QR آفلاین.
+- **تاریخچه و پایش:** نمودار امتیاز و سرعت، مقایسه هر دو اسکن، و اسکن خودکار با خبر دادن تغییر فیلترینگ.
+
+### قابلیت‌های نسخه‌های ۳.۰
+
+۱. **محیط گرافیکی دسکتاپ برای ویندوز، لینوکس و مک (`cmd/filternet-desktop` و `filternet-go gui`):**
+   باینری تک‌فایلی خالص Go (`CGO_ENABLED=0` بدون هیچ وابستگی خارجی و بدون CDN) با پوسته **تاریک و روشن**، کلید تغییر زنده **`فارسی / English`**، فونت‌های آفلاین `Vazirmatn` و `JetBrains Mono`، لوگوی اختصاصی **منشور سایبری (Cyber-Prism)**، اسکن زنده (SSE)، ماتریس ۲۴ پروب DPI، تاریخچه اسکن‌ها، مقایسه ممیزی‌ها و دکمه ساخت میانبر دسکتاپ همراه با آیکون.
 ۲. **تنظیم خودکار سرور و پنل‌ها (`pkg/paneltune` و `filternet-go tune`):**
    بر اساس گزارش واقعی فیلترنت شما (یا پریست‌های آماده `mci-loss-2026`، `irancell-antifrag-2026` و `tci-http302-2026`) یک `TunePlan` قابل ویرایش می‌سازد و همراه با **پیش‌نمایش Diff، بکاپ محلی و بازگردانی یک‌کلیکی (Rollback)** اعمال می‌کند:
    - **سنایی (`3x-ui / x-ui`):** اصلاح `dest` / `serverNames` ریالیتی، `tcpFastOpen`، تغییر اختیاری پورت به `443`، فرگمنت و DNS در `xrayTemplateConfig` و ری‌استارت.
@@ -241,23 +266,23 @@ curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/scripts/
 ۳. **بهینه‌ساز سابسکریپشن، لینک و WireGuard بدون نیاز به دسترسی سرور:**
    پشتیبانی از `vless://`، `vmess://`، `trojan://`، `hy2://`، `tuic://`، `ss://`، سابسکریپشن Base64 یا URL، فایل WireGuard `.conf` و JSON خام Xray/Sing-box با خروجی **Links / Config**، **Base64 Sub**، **Hiddify / Sing-box JSON** و **Xray Client JSON**.
 
-### تصاویر واقعی محیط گرافیکی FilterNet Studio v3.0.0
+### تصاویر واقعی محیط گرافیکی FilterNet Studio v3.1.0
 
-| داشبورد و اسکنر زنده — تم تاریک فارسی | داشبورد و اسکنر زنده — تم روشن انگلیسی |
+| وضعیت، پوسته تیره فارسی | وضعیت، پوسته روشن انگلیسی |
 | :---: | :---: |
 | ![محیط تاریک FilterNet Studio](docs/images/08_studio_scanner_dark_fa.png) | ![محیط روشن FilterNet Studio](docs/images/09_studio_scanner_light_en.png) |
 
-| تنظیم خودکار پنل 3x-ui همراه با Diff و بکاپ | اسکریپت خودکار VPS و SSH |
+| صفحه سرور، پیش‌نمایش تغییرات | اسکریپت خودکار VPS و SSH |
 | :---: | :---: |
-| ![پنل تیونر 3x-ui](docs/images/10_studio_panel_tuner_fa.png) | ![اسکریپت SSH سرور](docs/images/11_studio_vps_ssh_fa.png) |
+| ![پیش‌نمایش تغییرات تنظیمات Xray](docs/images/10_studio_panel_tuner_fa.png) | ![اسکریپت SSH سرور](docs/images/11_studio_vps_ssh_fa.png) |
 
-| بهینه‌ساز سابسکریپشن (`Hiddify / Sing-box`) | مقایسه دو گزارش ممیزی (`Diff`) |
+| بهینه‌سازی و تست کانفیگ | تاریخچه، نمودار و مقایسه |
 | :---: | :---: |
 | ![بهینه‌ساز سابسکریپشن](docs/images/12_studio_sub_optimizer_fa.png) | ![مقایسه گزارش‌ها](docs/images/13_studio_report_diff_fa.png) |
 
 ### دانلود، نصب و اجرای سریع
 
-- **دانلود مستقیم باینری آماده (بدون نیاز به نصب Go یا Python):** از صفحه **[GitHub Releases (`v3.0.0`)](https://github.com/v7lthronyx1/filternet/releases/latest)** فایل مخصوص سیستم‌عامل خودتان (`windows-amd64.exe`، `linux-amd64`، `macos-arm64` و نسخه `arm64/amd64` همه آن‌ها) را دانلود و اجرا کنید.
+- **دانلود مستقیم باینری آماده (بدون نیاز به نصب Go یا Python):** از صفحه **[GitHub Releases](https://github.com/v7lthronyx1/filternet/releases/latest)** فایل مخصوص سیستم‌عامل خودتان (`windows-amd64.exe`، `linux-amd64`، `macos-arm64` و نسخه `arm64/amd64` همه آن‌ها) را دانلود و اجرا کنید.
 - **نصب یک‌دستوری ویندوز (PowerShell):**
   ```powershell
   irm https://raw.githubusercontent.com/v7lthronyx1/filternet/main/install.ps1 | iex
@@ -278,9 +303,9 @@ curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/scripts/
 
 ### آموزش خلاصه ۴ مرحله‌ای (راهنمای کامل: [docs/DESKTOP_STUDIO_GUIDE.md](docs/DESKTOP_STUDIO_GUIDE.md))
 
-۱. **اسکن و تشخیص:** برنامه را باز کنید، منطقه (`ir`) را انتخاب کنید و اگر VPN روشن است از منوی کارت شبکه مسیر واقعی اپراتور را انتخاب کنید. سپس **شروع اسکن زنده** را بزنید و گزارش HTML/PDF یا دکمه **ارسال به تنظیم پنل ←** را انتخاب کنید.
-۲. **تنظیم خودکار پنل:** نوع پنل (`3x-ui`، `Marzban`، `Marzneshin`، `PasarGuard`، `Hiddify Panel` یا فایل خام JSON) را انتخاب کرده، ابتدا **تست اتصال و پیش‌نمایش Diff** را ببینید و سپس **بکاپ و اعمال خودکار** را بزنید. هر زمان خواستید از بخش بکاپ‌ها **Rollback** کنید.
-۳. **سرور VPS با SSH:** از تب `SSH و اسکریپت خودکار VPS` اسکریپت `filternet-vps-tune.sh` را دانلود یا مستقیم با `Dry-Run` و سپس اجرا روی سرور اعمال کنید.
+۱. **اسکن و تشخیص:** برنامه را باز کنید، منطقه (`ir`) را انتخاب کنید و اگر VPN روشن است از منوی کارت شبکه مسیر واقعی اپراتور را انتخاب کنید. سپس **شروع اسکن** را بزنید و بعد **دانلود گزارش** یا **اعمال روی سرور** را انتخاب کنید.
+۲. **تنظیم خودکار پنل:** نوع پنل (`3x-ui`، `Marzban`، `Marzneshin`، `PasarGuard`، `Hiddify Panel` یا فایل خام JSON) را انتخاب کرده، ابتدا **پیش‌نمایش تغییرات** را ببینید و سپس **بکاپ و اعمال** را بزنید. هر زمان خواستید در بخش بکاپ‌ها **برگرداندن** را بزنید.
+۳. **سرور VPS با SSH:** در صفحه **سرور**، حالت **سرور با SSH** را انتخاب کنید و اسکریپت `filternet-vps-tune.sh` را دانلود کنید، یا اول **اجرای آزمایشی** و بعد **اعمال روی سرور** را بزنید.
 ۴. **بهینه‌ساز سابسکریپشن (بدون سرور):** لینک‌ها یا آدرس سابسکریپشن/فایل WireGuard را وارد کنید تا نسخه تیون‌شده همراه با JSON آماده `Hiddify / Sing-box` و `Xray` تحویل بگیرید.
 
 **راه‌اندازی یک‌دستوری سرور VPS جدید لینوکس (برای مثال برای ۵ کاربر همراه با QR کد):**
@@ -292,7 +317,7 @@ curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/scripts/
 
 ## Docs & Companion Forensics
 
-- **[Desktop Studio v3.0.0 & Panel Auto-Tuner Complete Manual (EN / FA)](docs/DESKTOP_STUDIO_GUIDE.md)**
+- **[Desktop Studio v3.1.0 & Panel Auto-Tuner Complete Manual (EN / FA)](docs/DESKTOP_STUDIO_GUIDE.md)**
 - [Hiddify / Go Core Integration Guide (`pkg/filternet` & `RunToHTML`)](docs/HIDDIFY_INTEGRATION.md)
 - [Beginner Guide — No Tech Skills Needed (EN)](docs/BEGINNERS_GUIDE_EN.md) · [راهنمای ساده فارسی (FA)](docs/BEGINNERS_GUIDE_FA.md)
 - [Cross-Platform Setup Guide (Windows, macOS, Linux, Android/Termux)](docs/CROSS_PLATFORM_GUIDE.md)

@@ -2,7 +2,7 @@
   <img src="images/filternet_logo.svg" alt="FilterNet Logo" width="96" height="96">
 </p>
 
-<h1 align="center">FilterNet Desktop Studio v3.0.0 — Complete Guide (EN / FA)</h1>
+<h1 align="center">FilterNet Desktop Studio v3.1.0 — Complete Guide (EN / FA)</h1>
 
 > **[English Manual](#english-manual)** · **[راهنمای کامل فارسی](#persian-manual)** · **[Main README](../README.md)** · **[Hiddify / Go Core API](HIDDIFY_INTEGRATION.md)**
 
@@ -12,7 +12,7 @@
 
 ## English Manual
 
-**FilterNet Desktop Studio** is a single-binary, zero-dependency Pure-Go desktop application (`CGO_ENABLED=0`, zero CDN) with a multi-layer **Glassmorphism** interface (`Dark` / `Light` themes and live `فارسی` / `English` RTL/LTR switching) for **Windows**, **Linux**, and **macOS**.
+**FilterNet Desktop Studio** is a single-binary, zero-dependency Pure-Go desktop application (`CGO_ENABLED=0`, zero CDN) with `Dark` / `Light` themes and live `فارسی` / `English` RTL/LTR switching) for **Windows**, **Linux**, and **macOS**.
 
 ### 1. Security & Architecture
 
@@ -20,10 +20,9 @@
 - **Per-Session Auth Token (`X-FilterNet-Token`):** Every API request (`/api/*`) and SSE stream requires a cryptographically random per-process token generated at startup.
 - **Host & Origin Guard:** Rejects unexpected `Host` headers and cross-origin browser requests (`403 Forbidden`) to prevent DNS-rebinding attacks.
 - **100% Offline Typography & Brand Assets:** Embeds `Vazirmatn` (variable `100–900`) and `JetBrains Mono` (`400`/`700`) WOFF2 fonts plus the vector Cyber-Prism SVG logo directly inside the Go binary.
-- **Automatic Local Backups & Rollback:** Before applying changes to any panel API, FilterNet writes a timestamped backup JSON file to your OS config directory:
-  - **Linux:** `~/.config/filternet/backups/` (reports in `~/.config/filternet/reports/`)
-  - **macOS:** `~/Library/Application Support/filternet/backups/`
-  - **Windows:** `%AppData%\filternet\backups\`
+- **Automatic Local Backups & Rollback:** Before applying changes to any panel API, FilterNet writes a timestamped backup JSON file to `.config/filternet/backups/` in your home folder, on every OS.
+- **Local Data:** Scans are saved in `.config/filternet/reports/`. Language, theme, scan options and the monitoring interval are saved in `.config/filternet/studio.json`. Passwords, tokens and SSH details are never written to that file.
+- **Imported Reports Stay Data:** The page runs only its own script file (Content Security Policy), so text inside a report someone sends you cannot run as code.
 - **Browser App-Mode Window:** Launches a chromeless native-feel window via Edge, Chrome, Brave, Vivaldi, or Chromium (`--app=...`), or falls back to the OS default browser. Use **`Create Desktop Shortcut`** in the sidebar to create an OS launcher (including the Cyber-Prism SVG icon on Linux at `~/.local/share/icons/hicolor/scalable/apps/filternet-desktop.svg`).
 
 ---
@@ -69,44 +68,91 @@ bash scripts/build-desktop.sh dist
 
 ---
 
-### 3. Tab 1 — Live Diagnostics & Forensic Dashboard
+### 3. Status
 
-![FilterNet Studio Dark Glassmorphism Dashboard (Persian RTL)](images/08_studio_scanner_dark_fa.png)
+![Status page with the 24-strand cable, dark theme, Persian](images/08_studio_scanner_dark_fa.png)
 
-![FilterNet Studio Light Glassmorphism Dashboard (English LTR)](images/09_studio_scanner_light_en.png)
+![Status page with the 24-strand cable, light theme, English](images/09_studio_scanner_light_en.png)
 
-1. **Select Region Profile:** Choose `ir`, `global`, `cn`, `ru`, `tr`, `af`, `id`, or `br`. FilterNet fetches region endpoints dynamically from GitHub with a 24-hour local cache.
-2. **Test Raw ISP Behind an Active VPN (Optional):** Open **Interface / Source IP** and select your physical network card (e.g., `eth0`, `wlan0`, USB tether, or LAN IP) so probes bypass your VPN tunnel and measure your true carrier line.
-3. **Set Options:**
-   - **Quick Scan:** Skips slow cloud endpoints and shortens throughput sampling.
-   - **Skip Speedtest:** Runs DNS, DPI, SNI, and Fastly probes without downloading speedtest payloads.
-   - **Redact IP:** Enabled by default — masks subscriber and LAN IPs (`192.168.x.x`) before rendering or sharing reports.
-   - **Load Operator Preset / Import JSON:** Preload built-in presets (`mci-loss-2026`, `irancell-antifrag-2026`, `tci-http302-2026`) or import any saved FilterNet JSON report.
-4. **Click `Start Live Scan`:** Watch real-time SSE progress through DNS, DoH/DoT/DoQ, 24 DPI probes, Reality SNI pool, Fastly 6-POP full-GET checks, cloud blackholes, and domestic vs international speedtests.
-5. **Read Your Results:**
-   - **Path Health Score (`0–100`) & Severity:** `CLEAN`, `LOW`, `MODERATE`, `HIGH`, or `EXTREME`.
-   - **3-Tier Fault Attribution:** Separates **Tier 1 (Modem/Link)**, **Tier 2 (Domestic Core)**, and **Tier 3 (International / DPI)**.
-   - **6-Layer Breakdown:** Individual scores for `DNS`, `Encrypted DNS`, `Transport / UDP`, `DPI / TLS`, `CDN / Cloud`, and `Speed / RTT`.
-   - **Live 24-Probe DPI Matrix:** Filter with `ALL`, `PASS`, `RST`, or `DROP` pills to see which exact evasion bypasses work right now.
-   - **Export & Act:** Open or download the standalone bilingual **HTML / Print-to-PDF** report (formatted for `195.cra.ir` evidence filing), copy a shareable summary, or click **`Send to Panel Tuner →`** to carry the exact derived `TunePlan` into Tab 2.
+**Start a scan**
+
+1. Press **Start scan**. The cable shows the path being measured, and the 24 DPI results appear as soon as they are ready.
+2. Press **Stop** at any time. A stopped scan is not saved.
+
+**Scan options**
+
+- **Country:** `ir`, `global`, `cn`, `ru`, `tr`, `af`, `id` or `br`. Endpoints come from GitHub with a 24-hour local cache.
+- **Network interface:** with a VPN on, pick your physical interface so that the ISP line itself is measured.
+- **ISP name:** history and charts are grouped by this name.
+- **Quick scan** skips slow cloud endpoints. **Skip speed test** downloads no test files. **Hide IP addresses in the report** is on by default.
+
+**Read the cable**
+
+Each of the 24 strands is one way of connecting. It runs from your device through the modem and the domestic network to the filter.
+
+| Mark at the filter | Meaning |
+| :--- | :--- |
+| The strand continues in violet | The method passes |
+| Red tick | The connection was reset (`RST`) or answered with a forged page |
+| Amber ring | No answer came back |
+
+Point at a strand to see its method, target and time. The same methods are listed below the cable in four groups, with a filter for passed, reset and unanswered ones. Under the modem, the domestic network and the global internet you see speed, packet loss and latency.
+
+**Use the result**
+
+- **Settings that work right now** lists the protocol, Reality SNI, TLS fragment and secure DNS, each with a copy button.
+- **Tune my configs with this** and **Apply to my server** carry these settings to the next pages.
+- **Open report** and **Download report** give the standalone bilingual HTML report, which prints to PDF for a complaint at `195.cra.ir`.
 
 ---
 
-### 4. Tab 2 — Automatic Server & Panel Tuner (`Backup` + `Diff` + `Rollback`)
+### 4. Site check
 
-![FilterNet Studio Panel Tuner — 3x-ui Diff & Local Backup](images/10_studio_panel_tuner_fa.png)
+![Site check with the four steps of each domain](images/14_studio_site_check_fa.png)
 
-At the top of Tab 2, review or edit the **Auto-Tune Plan (`TunePlan`)** derived from your scan or preset:
+Enter up to 20 domains. Each one is followed through DNS, connect, TLS and the site's response, from your own line.
+
+| Result | What it means |
+| :--- | :--- |
+| Open | Every step worked |
+| Filtered | The connection is cut when the site name is seen, or a forged page is returned |
+| Secure connection fails | The server answers but TLS fails with every method; the whole address is probably restricted |
+| Server unreachable | No connection to the address. It is blocked or the server is down, so compare from another network |
+| Connects, then no answer | TLS works but no data follows. Some filters stall the data after connecting |
+| Only DNS is forged | The site works; a secure DNS fixes it |
+| The site refuses you | The site answered `403` or `451`, usually a country restriction or a bot check |
+
+---
+
+### 5. Configs
+
+![Config tuning and connection test](images/12_studio_sub_optimizer_fa.png)
+
+Paste share links (`vless://`, `vmess://`, `trojan://`, `hy2://`, `tuic://`, `ss://`), Base64 text, a subscription URL, a WireGuard `.conf`, or Xray / sing-box JSON.
+
+- **Tune** applies the current settings: replaces blocked Reality SNIs, adds the TLS fragment, sets `fp=chrome` and `alpn=h2,http/1.1`, moves blocked UDP/QUIC links to the end, and sets WireGuard `MTU 1280` / `Keepalive 25`. The output is available as links, Base64, sing-box JSON and Xray JSON.
+- **Only test** measures latency, packet loss and TLS to each server without changing anything. At most 60 links are tested per run.
+- **Copy working configs** copies the ones that responded. **QR** draws a code on this device for scanning with a phone.
+
+The test does not log in to the server, so an expired account can still look reachable. WireGuard and obfuscated Hysteria2 servers do not answer strangers and are shown as "Can't be tested".
+
+---
+
+### 6. Server
+
+![Preview of the changes to a config](images/10_studio_panel_tuner_fa.png)
+
+At the top, review or edit the **Suggested settings** (`TunePlan`). **Source** switches between your latest scan and the built-in operator presets:
 - **Reality SNI** (selected automatically from your healthiest TLS 1.3 + H2 SNI probe)
 - **TLS Fragment** (`packets`, `length`, `interval` — avoids blocked `split_2b` when `TCP_SPLIT_2B_BLOCKED_REC_REQUIRED` is detected)
 - **Primary Bare-IP DoH** (e.g., `https://9.9.9.9/dns-query` or `https://1.1.1.1/dns-query`)
 - **Loss-Resilient Mux (`h2mux`)**, **Demote UDP/QUIC**, **Prefer Port 443**, and **Linux BBR + TFO**
 
-#### Mode A — Direct Panel REST API
+#### Panel
 
-Select your panel tile and enter credentials:
+Select your panel type and enter its address and login:
 
-| Panel Tile | Required Fields | What FilterNet Patches Automatically |
+| Panel | Required Fields | What FilterNet Patches Automatically |
 | :--- | :--- | :--- |
 | **`3x-ui / x-ui`** | Base URL, Username + Password (optional `2FA`) or Session Cookie | Reality `dest` / `serverNames`, `sockopt.tcpFastOpen`, optional rebind to port `443`, `xrayTemplateConfig` (`freedom` fragment outbound + bare-IP DoH/TCP-53 DNS), service restart |
 | **`Marzban`** | Base URL, Username + Password or Bearer Token | OAuth2 `/api/admin/token`, patches core Xray JSON (`fragment` outbound, DNS, Reality SNI/TFO), backup, update & restart |
@@ -115,55 +161,33 @@ Select your panel tile and enter credentials:
 | **`Hiddify Panel`** | Base URL + `Hiddify-API-Key` | Inspects `server_status`, users & `all-configs`, shows link diff, and generates exact `hiddifypanel set-setting` + `hiddify apply` commands |
 | **`Xray JSON` / `Sing-box JSON`** | Paste raw JSON directly | Patches completely locally without any network calls and outputs tuned JSON + unified diff |
 
-**Recommended Safe Workflow:**
-1. Click **`Test & Preview Diff`** to inspect every added (`+`) and removed (`-`) line without modifying the server.
-2. Click **`Backup & Auto-Apply`** — FilterNet saves a local backup JSON first, then applies and restarts the core.
-3. Need to undo? Scroll to **Local Backups & Rollback** and click **`Rollback`** next to any saved backup record.
+**Safe order of work:**
+1. Press **Preview changes** and read the diff. It shows only the lines that change, and nothing is written to the server.
+2. Press **Back up and apply**. The button works only for exactly what you previewed; editing any field disables it again. A backup is saved on your computer first, then the panel core restarts.
+3. To undo, press **Restore** next to a backup at the bottom of the page.
 
-#### Mode B — VPS SSH & Self-Contained `filternet-vps-tune.sh`
+#### Server over SSH
 
-![FilterNet Studio VPS SSH & Auto-Script Generator](images/11_studio_vps_ssh_fa.png)
+![Server over SSH and the generated script](images/11_studio_vps_ssh_fa.png)
 
-1. Switch to the **`VPS SSH / Auto-Script`** tab inside Tab 2.
-2. Choose actions: **BBR + fq + TFO**, **Auto-patch Hiddify / Marzban / 3x-ui / Xray / Sing-box**, **Restart Panels**, and optional **Pin Healthy Fastly POP**.
-3. Either:
-   - Click **`Generate VPS Script`** → **`Copy`** or **`Download .sh`**, upload to your VPS and run `sudo bash filternet-vps-tune.sh`, **OR**
-   - Enter `SSH Host`, `SSH User`, `SSH Port`, and optional `Key Path`, run **`SSH Dry-Run`** first, then click **`Apply via SSH`**.
-4. The script automatically backs up modified server files under `/var/backups/filternet-*` and is safe to re-run (idempotent).
+1. Choose what to change: BBR and TCP Fast Open, installed panels, panel restart, and pinning a healthy Fastly node.
+2. Either press **Create script** or **Download script** and run it yourself with `sudo bash filternet-vps-tune.sh`, or enter the server address and press **Dry run**, then **Apply to server**.
+3. The script saves modified files under `/var/backups/filternet-*` and is safe to run again.
 
 ---
 
-### 5. Tab 3 — Subscription, Share-Link & Client Config Optimizer
+### 7. History
 
-![FilterNet Studio Subscription Optimizer — Hiddify / Sing-box Output](images/12_studio_sub_optimizer_fa.png)
+![History charts and the comparison of two scans](images/13_studio_report_diff_fa.png)
 
-No server access required. Paste any of the following into the input box:
-- Individual share links: `vless://`, `vmess://`, `trojan://`, `hy2://`, `tuic://`, `ss://`
-- Base64-encoded subscription content
-- Live HTTPS subscription URL
-- WireGuard `.conf` profile
-- Raw Xray or Sing-box client JSON
-
-Click **`Optimize Now`**. FilterNet applies your active `TunePlan` (replaces blocked Reality SNIs, attaches TLS fragment parameters, sets `fp=chrome` and `alpn=h2,http/1.1`, demotes blocked UDP/QUIC links to the bottom, tunes WireGuard `MTU 1280` / `Keepalive 25`), prints an exact change log, and provides 4 copy-ready output tabs:
-- **`Links / Config`** (tuned URIs, WireGuard `.conf`, or raw JSON)
-- **`Base64 Sub`** (ready to serve or import as a subscription)
-- **`Hiddify / Sing-box`** (complete client JSON with bare-IP DoH fallbacks and fragment)
-- **`Xray Client`** (complete Xray client JSON with `freedom` fragment outbound)
+- **Charts** show the health score and the domestic and international download speed over time, for one ISP or for all of them.
+- **Compare:** tick two scans. The older one is always "Before". You see the change of every layer, new and cleared signs of filtering, and methods that started or stopped working.
+- **Add report files** imports any number of FilterNet JSON reports.
+- **Automatic monitoring** repeats a quick scan without the speed test every 15, 30, 60 or 180 minutes while the app is open. It reports a new verdict, a new or cleared sign of filtering, or a score change of 15 points or more. If you allow notifications, the system shows them too.
 
 ---
 
-### 6. Tab 4 — Longitudinal Report Comparator (`Diff`)
-
-![FilterNet Studio Report Comparator (Diff)](images/13_studio_report_diff_fa.png)
-
-Paste an **Old Report (JSON)** and a **New Report (JSON)** and click **`Compare Reports`** to view:
-- Overall **Score Delta**, **Domestic Delta**, **International Delta**, and **Added / Cleared DPI Tags**
-- Visual chips for added fingerprints (`+`), cleared fingerprints (`-`), gained bypasses (`GAIN`), and lost bypasses (`LOST`)
-- Copyable side-by-side comparison text in English or Persian
-
----
-
-### 7. Full CLI Automation Reference (`v3.0.0`)
+### 8. Full CLI Automation Reference
 
 ```bash
 filternet-desktop -addr 127.0.0.1:18780 -lang fa -load-report report.json
@@ -191,17 +215,15 @@ Built-in presets for `-preset`: `mci-loss-2026`, `irancell-antifrag-2026`, `tci-
 
 ## راهنمای کامل فارسی
 
-**FilterNet Desktop Studio** یک برنامه گرافیکی تک‌فایلی خالص Go (`CGO_ENABLED=0` بدون هیچ وابستگی خارجی و بدون CDN) با تم چندلایه **Glassmorphism** (حالت تاریک و روشن + فارسی/انگلیسی زنده) برای **ویندوز، لینوکس و مک** است.
+**FilterNet Desktop Studio** یک برنامه گرافیکی تک‌فایلی خالص Go (`CGO_ENABLED=0` بدون هیچ وابستگی خارجی و بدون CDN) با پوسته تاریک و روشن و تغییر زنده فارسی/انگلیسی برای **ویندوز، لینوکس و مک** است.
 
 ### ۱. امنیت و معماری
 
 - **فقط روی `127.0.0.1`:** سرور محلی برنامه فقط روی لوپ‌بک کامپیوتر شما اجرا می‌شود و به شبکه یا اینترنت باز نمی‌شود.
 - **توکن اختصاصی هر اجرا (`X-FilterNet-Token`):** تمام درخواست‌های API و استریم زنده با توکن تصادفی ایمن محافظت می‌شوند و هدرهای `Host` نامعتبر رد می‌شوند.
 - **فونت‌ها و لوگو کاملاً آفلاین:** فونت‌های `Vazirmatn` و `JetBrains Mono` به‌صورت WOFF2 و لوگوی برداری **Cyber-Prism** مستقیم داخل باینری تعبیه شده‌اند.
-- **مسیر ذخیره بکاپ و تاریخچه گزارش‌ها:**
-  - لینوکس: `~/.config/filternet/backups/`
-  - مک: `~/Library/Application Support/filternet/backups/`
-  - ویندوز: `%AppData%\filternet\backups\`
+- **محل ذخیره:** در همه سیستم‌عامل‌ها داخل پوشه خانگی، بکاپ‌ها در `.config/filternet/backups/`، اسکن‌ها در `.config/filternet/reports/` و زبان، پوسته و تنظیمات اسکن در `.config/filternet/studio.json`. رمز، توکن و اطلاعات SSH در این فایل نوشته نمی‌شود.
+- **گزارش واردشده فقط داده است:** صفحه فقط اسکریپت خودش را اجرا می‌کند، پس متن داخل گزارشی که کسی برایت فرستاده نمی‌تواند به‌عنوان کد اجرا شود.
 
 ### ۲. دانلود و اجرای سریع
 
@@ -221,14 +243,19 @@ Built-in presets for `-preset`: `mci-loss-2026`, `irancell-antifrag-2026`, `tci-
   ```
 - با زدن دکمه **ساخت میانبر دسکتاپ** در سایدبار، برنامه همراه با لوگوی اختصاصی به منوی سیستم‌عامل شما اضافه می‌شود.
 
-### ۳. آموزش ۴ بخش اصلی برنامه
+### ۳. بخش‌های برنامه
 
-1. **اسکن و داشبورد زنده:** پروفایل منطقه (`ir` و غیره) و در صورت روشن بودن VPN، کارت شبکه واقعی (`Interface / Source IP`) را انتخاب کرده و **شروع اسکن زنده** را بزنید. پس از اتمام، امتیاز ۰ تا ۱۰۰، تفکیک سه‌لایه (مودم / داخلی / بین‌الملل)، امتیاز ۶ لایه، ماتریس ۲۴ پروب DPI با فیلتر `PASS`/`RST`/`DROP` و استخر `Reality SNI` نمایش داده می‌شود. می‌توانید گزارش HTML/PDF آماده شکایت در سامانه `195.cra.ir` را باز یا دانلود کنید، یا با **ارسال به تنظیم پنل ←** پلن بهینه‌سازی را مستقیم به تب دوم بفرستید.
-2. **پنل و سرور خودکار:** ابتدا مقادیر **TunePlan** (شامل `Reality SNI`، طول و بازه `Fragment`، `DoH` خالص، `Mux`، اولویت پایین UDP/QUIC و `BBR`) را در صورت نیاز ویرایش کنید، سپس یکی از پنل‌های **3x-ui (سنایی)**، **Marzban (مرزبان)**، **Marzneshin (مرزنشین)**، **PasarGuard (پاسارگاد)**، **Hiddify Panel**، **JSON خام Xray/Sing-box** یا **SSH و اسکریپت VPS** را انتخاب کنید. همیشه ابتدا **تست اتصال و پیش‌نمایش Diff** را بزنید تا تغییرات دقیق (`+`/`-`) را ببینید و سپس **بکاپ و اعمال خودکار** را اجرا کنید؛ در هر لحظه از جدول پایین صفحه امکان **Rollback** وجود دارد.
-3. **بهینه‌ساز لینک و سابسکریپشن (بدون نیاز به سرور):** لینک‌های `vless://`، `vmess://`، `trojan://`، `hy2://`، `tuic://`، `ss://`، سابسکریپشن Base64 یا URL، فایل WireGuard یا JSON خام را وارد کنید و با زدن **بهینه‌سازی خودکار** خروجی آماده در ۴ قالب (`Links / Config`، `Base64 Sub`، `Hiddify / Sing-box` و `Xray Client`) تحویل بگیرید.
-4. **مقایسه گزارش‌ها (Diff):** دو فایل JSON قدیمی و جدید را قرار دهید تا تغییر امتیاز، افت یا رشد سرعت داخلی و بین‌المللی، تگ‌های DPI اضافه‌شده/پاک‌شده و روش‌های دورزدن جدید یا ازدست‌رفته نمایش داده شود.
+**وضعیت.** روی **شروع اسکن** بزن. نتیجه به شکل کابلی ۲۴ رشته‌ای از دستگاه تو تا اینترنت جهانی دیده می‌شود و هر رشته یک روش اتصال است. رشته بنفش یعنی روش رد شد، خط قرمز یعنی اتصال قطع شد (RST) و حلقه زرد یعنی جوابی نیامد. زیر کابل، تنظیمی که الان جواب می‌دهد با دکمه کپی آمده است. اگر VPN روشن است، در **تنظیمات اسکن** کارت شبکه اصلی را انتخاب کن تا خود اینترنت اپراتور سنجیده شود. اسکنی که متوقف شود ذخیره نمی‌شود. با **دانلود گزارش** فایل HTML قابل چاپ برای شکایت در `195.cra.ir` را بگیر.
 
-### ۴. دستورات پرکاربرد CLI نسخه ۳.۰.۰
+**بررسی سایت.** تا ۲۰ دامنه وارد کن. هر دامنه از DNS، اتصال، رمزنگاری و پاسخ سایت رد می‌شود تا معلوم شود فیلتر است، خود سایت راه نمی‌دهد، فقط DNS دستکاری شده، یا داده بعد از اتصال نگه داشته می‌شود. نتیجه «به سرور سایت نمی‌رسد» هم می‌تواند از مسدود بودن آی‌پی باشد و هم از خاموش بودن سرور.
+
+**کانفیگ‌ها.** لینک‌ها، متن Base64، آدرس سابسکریپشن، فایل WireGuard یا JSON را وارد کن. **بهینه کن** آن‌ها را با تنظیم فعلی اصلاح می‌کند و **فقط تست اتصال** بدون تغییر، تأخیر و افت بسته و TLS تا سرور را می‌سنجد (حداکثر ۶۰ لینک). بعد می‌توانی کانفیگ‌های سالم را کپی کنی یا QR بگیری. این تست وارد حساب نمی‌شود، پس کانفیگ منقضی هم ممکن است سالم دیده شود.
+
+**سرور.** تنظیمات پیشنهادی را بررسی کن، نوع پنل را انتخاب کن و اول **پیش‌نمایش تغییرات** را بزن. فقط خط‌هایی که عوض می‌شوند نشان داده می‌شود. دکمه **بکاپ و اعمال** فقط برای همان چیزی فعال است که پیش‌نمایشش را دیده‌ای. برای برگشت، در پایین صفحه کنار هر بکاپ **برگرداندن** را بزن. در حالت **سرور با SSH** اول **اجرای آزمایشی** و بعد **اعمال روی سرور** را بزن، یا اسکریپت را دانلود و خودت اجرا کن.
+
+**تاریخچه.** روند امتیاز و سرعت هر اپراتور را ببین، دو اسکن را تیک بزن و مقایسه کن، یا گزارش‌های JSON قدیمی را یکجا اضافه کن. **پایش خودکار** تا وقتی برنامه باز است، هر ۱۵، ۳۰، ۶۰ یا ۱۸۰ دقیقه یک اسکن سریع انجام می‌دهد و تغییر فیلترینگ را خبر می‌دهد.
+
+### ۴. دستورات پرکاربرد CLI
 
 ```bash
 filternet-desktop -lang fa

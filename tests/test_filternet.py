@@ -54,7 +54,7 @@ class TestFilterNetOffline(unittest.TestCase):
         self.assertEqual(APP_NAME, "FilterNet")
         self.assertEqual(BRAND, "V7lthronyx")
         self.assertEqual(AUTHOR, "Aiden Azad")
-        self.assertEqual(__version__, "3.0.2")
+        self.assertEqual(__version__, "3.1.0")
         self.assertIn("v7lthronyx1/filternet", REPO_URL)
 
     def test_no_comments_in_code_or_configs(self):

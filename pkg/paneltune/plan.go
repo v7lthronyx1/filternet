@@ -513,50 +513,158 @@ func sanitizeToken(s string) string {
 }
 
 func UnifiedTextDiff(label, before, after string) string {
-	a := strings.Split(before, "\n")
-	b := strings.Split(after, "\n")
 	if before == after {
 		return fmt.Sprintf("--- %s (before)\n+++ %s (after)\n(no changes)\n", label, label)
 	}
+	const context = 2
+	ops := diffLines(strings.Split(before, "\n"), strings.Split(after, "\n"))
 	var out strings.Builder
 	fmt.Fprintf(&out, "--- %s (before)\n+++ %s (after)\n", label, label)
 
-	maxA := len(a)
-	maxB := len(b)
-	prefix := 0
-	for prefix < maxA && prefix < maxB && a[prefix] == b[prefix] {
-		prefix++
+	lineA, lineB := 1, 1
+	advance := func(op diffOp) {
+		if op.kind != '+' {
+			lineA++
+		}
+		if op.kind != '-' {
+			lineB++
+		}
 	}
-	suffix := 0
-	for suffix < maxA-prefix && suffix < maxB-prefix && a[maxA-1-suffix] == b[maxB-1-suffix] {
-		suffix++
-	}
-	ctxStart := prefix - 2
-	if ctxStart < 0 {
-		ctxStart = 0
-	}
-	endA := maxA - suffix
-	endB := maxB - suffix
-	ctxEndA := endA + 2
-	if ctxEndA > maxA {
-		ctxEndA = maxA
-	}
-	ctxEndB := endB + 2
-	if ctxEndB > maxB {
-		ctxEndB = maxB
-	}
-	fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", ctxStart+1, ctxEndA-ctxStart, ctxStart+1, ctxEndB-ctxStart)
-	for i := ctxStart; i < prefix; i++ {
-		out.WriteString(" " + a[i] + "\n")
-	}
-	for i := prefix; i < endA; i++ {
-		out.WriteString("-" + a[i] + "\n")
-	}
-	for i := prefix; i < endB; i++ {
-		out.WriteString("+" + b[i] + "\n")
-	}
-	for i := endA; i < ctxEndA; i++ {
-		out.WriteString(" " + a[i] + "\n")
+	for i := 0; i < len(ops); {
+		if ops[i].kind == ' ' {
+			advance(ops[i])
+			i++
+			continue
+		}
+		start := i - context
+		if start < 0 {
+			start = 0
+		}
+		end, last := i, i
+		for end < len(ops) && end-last <= 2*context {
+			if ops[end].kind != ' ' {
+				last = end
+			}
+			end++
+		}
+		if end = last + 1 + context; end > len(ops) {
+			end = len(ops)
+		}
+		fromA, fromB, countA, countB := lineA-(i-start), lineB-(i-start), 0, 0
+		for _, op := range ops[start:end] {
+			if op.kind != '+' {
+				countA++
+			}
+			if op.kind != '-' {
+				countB++
+			}
+		}
+		fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", fromA, countA, fromB, countB)
+		for _, op := range ops[start:end] {
+			out.WriteByte(op.kind)
+			out.WriteString(op.text)
+			out.WriteByte('\n')
+		}
+		for ; i < end; i++ {
+			advance(ops[i])
+		}
 	}
 	return out.String()
+}
+
+type diffOp struct {
+	kind byte
+	text string
+}
+
+func diffLines(a, b []string) []diffOp {
+	const maxEdits = 2000
+	var head, tail []diffOp
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		head = append(head, diffOp{' ', a[0]})
+		a, b = a[1:], b[1:]
+	}
+	for len(a) > 0 && len(b) > 0 && a[len(a)-1] == b[len(b)-1] {
+		tail = append(tail, diffOp{' ', a[len(a)-1]})
+		a, b = a[:len(a)-1], b[:len(b)-1]
+	}
+	n, m := len(a), len(b)
+	limit := n + m
+	if limit > maxEdits {
+		limit = maxEdits
+	}
+	v := make([]int, 2*limit+2)
+	at := func(k int) int { return k + limit }
+	var trace [][]int
+	found := false
+	for d := 0; d <= limit && !found; d++ {
+		for k := -d; k <= d; k += 2 {
+			var x int
+			if k == -d || (k != d && v[at(k-1)] < v[at(k+1)]) {
+				x = v[at(k+1)]
+			} else {
+				x = v[at(k-1)] + 1
+			}
+			for x < n && x-k < m && a[x] == b[x-k] {
+				x++
+			}
+			v[at(k)] = x
+			if x >= n && x-k >= m {
+				found = true
+				break
+			}
+		}
+		trace = append(trace, append([]int(nil), v[at(-d):at(d)+1]...))
+	}
+
+	var mid []diffOp
+	if found {
+		x, y := n, m
+		for d := len(trace) - 1; d > 0; d-- {
+			prev := trace[d-1]
+			get := func(k int) int {
+				if k < -(d-1) || k > d-1 {
+					return -1
+				}
+				return prev[k+d-1]
+			}
+			k := x - y
+			down := k == -d || (k != d && get(k-1) < get(k+1))
+			pk := k - 1
+			if down {
+				pk = k + 1
+			}
+			px := get(pk)
+			for (down && x > px) || (!down && y > px-pk) {
+				mid = append(mid, diffOp{' ', a[x-1]})
+				x--
+				y--
+			}
+			if down {
+				mid = append(mid, diffOp{'+', b[y-1]})
+				y--
+			} else {
+				mid = append(mid, diffOp{'-', a[x-1]})
+				x--
+			}
+		}
+		for ; x > 0; x-- {
+			mid = append(mid, diffOp{' ', a[x-1]})
+		}
+	} else {
+		for i := m - 1; i >= 0; i-- {
+			mid = append(mid, diffOp{'+', b[i]})
+		}
+		for i := n - 1; i >= 0; i-- {
+			mid = append(mid, diffOp{'-', a[i]})
+		}
+	}
+	ops := head
+	for i := len(mid) - 1; i >= 0; i-- {
+		ops = append(ops, mid[i])
+	}
+	for i := len(tail) - 1; i >= 0; i-- {
+		ops = append(ops, tail[i])
+	}
+	return ops
 }

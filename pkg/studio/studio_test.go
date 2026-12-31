@@ -3,19 +3,22 @@ package studio
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestStudioServerSecurityAndEndpoints(t *testing.T) {
 	srv, err := NewServer(Options{
-		Addr:       "127.0.0.1:18799",
-		Lang:       "fa",
-		NoLaunch:   true,
-		BackupDir:  t.TempDir(),
-		ReportsDir: t.TempDir(),
+		Addr:         "127.0.0.1:18799",
+		Lang:         "fa",
+		NoLaunch:     true,
+		BackupDir:    t.TempDir(),
+		ReportsDir:   t.TempDir(),
+		SettingsPath: filepath.Join(t.TempDir(), "studio.json"),
 	})
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
@@ -37,9 +40,24 @@ func TestStudioServerSecurityAndEndpoints(t *testing.T) {
 	_, _ = buf.ReadFrom(resp.Body)
 	_ = resp.Body.Close()
 	html := buf.String()
-	for _, must := range []string{"FilterNet Studio", "FNVazir", "FNMono", "data:font/woff2;base64,", srv.Token()} {
+	for _, must := range []string{"FilterNet Studio", `<html lang="fa" dir="rtl"`, srv.Token()} {
 		if !strings.Contains(html, must) {
 			t.Fatalf("studio index missing %q", must)
+		}
+	}
+	csp := resp.Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "script-src 'self';") || !strings.Contains(csp, "connect-src 'self'") {
+		t.Fatalf("index must allow only its own script file, got CSP %q", csp)
+	}
+	css, err := http.Get(ts.URL + "/app.css")
+	if err != nil {
+		t.Fatalf("GET /app.css: %v", err)
+	}
+	cssBody, _ := io.ReadAll(css.Body)
+	_ = css.Body.Close()
+	for _, must := range []string{"FNVazir", "FNMono", "data:font/woff2;base64,"} {
+		if !strings.Contains(string(cssBody), must) {
+			t.Fatalf("app.css missing %q", must)
 		}
 	}
 

@@ -4,7 +4,7 @@
 
 If you have ever stared at your screen wondering why Google loads fine while your VPN spins forever, downloads freeze halfway, or your phone shows full signal bars yet everything foreign times out — this guide is for you.
 
-You do **not** need networking experience to use **FilterNet v3.0.0**. Launch the visual **Glassmorphism Desktop Studio (`FilterNet Studio`)** on **Windows**, **macOS**, and **Linux** (zero terminal needed), or run the interactive bilingual CLI on any platform including Android (`Termux`). Every change is backed up and reversible with one click.
+You do **not** need networking experience to use **FilterNet v3.1.0**. Launch the visual **Desktop Studio (`FilterNet Studio`)** on **Windows**, **macOS**, and **Linux** (zero terminal needed), or run the interactive bilingual CLI on any platform including Android (`Termux`). Every change is backed up and reversible with one click.
 
 ---
 
@@ -12,11 +12,11 @@ You do **not** need networking experience to use **FilterNet v3.0.0**. Launch th
 
 Download the single-file **FilterNet Desktop Studio** binary for your OS from **[GitHub Releases](https://github.com/v7lthronyx1/filternet/releases/latest)** (`windows-amd64.exe`, `linux-amd64`, or `macos-arm64`) and launch it.
 
-![FilterNet Desktop Studio — Light Glassmorphism Dashboard](images/09_studio_scanner_light_en.png)
+![FilterNet Desktop Studio status page, light theme](images/09_studio_scanner_light_en.png)
 
-1. Click **`Start Live Scan`** to see immediately whether the issue is your modem/antenna or ISP filtering.
-2. If you manage a server panel (`3x-ui`, `Marzban`, `Marzneshin`, `PasarGuard`, or `Hiddify`), click **`Send to Panel Tuner →`**, inspect changes via **`Test & Preview Diff`**, and click **`Backup & Auto-Apply`** (with 1-click **Rollback**).
-3. If you only have VPN share links or a subscription URL (no server access), open **`Link Optimizer`**, paste your links/subscription/WireGuard `.conf`, and copy ready-to-import **`Hiddify / Sing-box`** or **`Xray`** configs.
+1. Press **Start scan** to see immediately whether the issue is your modem/antenna or ISP filtering.
+2. If you manage a server panel (`3x-ui`, `Marzban`, `Marzneshin`, `PasarGuard`, or `Hiddify`), press **Apply to my server**, read **Preview changes**, then press **Back up and apply**. **Restore** undoes it.
+3. If you only have VPN share links or a subscription URL (no server access), open **Configs**, paste your links/subscription/WireGuard `.conf`, and copy ready-to-import **`Hiddify / Sing-box`** or **`Xray`** configs.
 
 ![FilterNet Studio Subscription & Link Optimizer](images/12_studio_sub_optimizer_fa.png)
 

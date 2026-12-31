@@ -6,7 +6,7 @@ $VenvDir = Join-Path $BaseDir "venv"
 $ScriptsDir = Join-Path $VenvDir "Scripts"
 
 Write-Host ""
-Write-Host "  FilterNet v3.0.2 - V7lthronyx Windows Installer" -ForegroundColor Cyan
+Write-Host "  FilterNet v3.1.0 - V7lthronyx Windows Installer" -ForegroundColor Cyan
 Write-Host ""
 
 $PyCmd = $null

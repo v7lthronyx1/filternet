@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -28,20 +27,12 @@ type Options struct {
 	LoadReportPath string
 	BackupDir      string
 	ReportsDir     string
+	SettingsPath   string
 }
 
 type IfaceInfo struct {
 	Name string `json:"name"`
 	IPv4 string `json:"ipv4"`
-}
-
-type ReportHistoryItem struct {
-	ID         string `json:"id"`
-	Path       string `json:"path"`
-	CreatedUTC string `json:"created_utc"`
-	Region     string `json:"region"`
-	Verdict    string `json:"verdict"`
-	Score      int    `json:"score"`
 }
 
 type Server struct {
@@ -50,11 +41,20 @@ type Server struct {
 	hostAddr   string
 	reportsDir string
 	backupDir  string
+	setPath    string
+	setMu      sync.Mutex
+	baseCtx    context.Context
+
 	mu         sync.Mutex
+	settings   Settings
 	activeRep  *filternet.Report
 	activePlan paneltune.TunePlan
 	scanCancel context.CancelFunc
 	scanBusy   bool
+	mon        monitor
+
+	histMu    sync.Mutex
+	histCache map[string]cachedHistoryItem
 }
 
 func defaultReportsDir() string {
@@ -72,9 +72,6 @@ func newToken() string {
 }
 
 func NewServer(opts Options) (*Server, error) {
-	if opts.Lang != "en" && opts.Lang != "fa" {
-		opts.Lang = "fa"
-	}
 	if strings.TrimSpace(opts.Addr) == "" {
 		opts.Addr = "127.0.0.1:0"
 	}
@@ -86,11 +83,22 @@ func NewServer(opts Options) (*Server, error) {
 	if bakDir == "" {
 		bakDir = paneltune.DefaultBackupDir()
 	}
+	setPath := strings.TrimSpace(opts.SettingsPath)
+	if setPath == "" {
+		setPath = filepath.Join(filepath.Dir(repDir), "studio.json")
+	}
+	settings := loadSettings(setPath)
+	if opts.Lang == "en" || opts.Lang == "fa" {
+		settings.Lang = opts.Lang
+	}
 	s := &Server{
 		opts:       opts,
 		token:      newToken(),
 		reportsDir: repDir,
 		backupDir:  bakDir,
+		setPath:    setPath,
+		baseCtx:    context.Background(),
+		settings:   settings,
 		activePlan: paneltune.PresetTunePlan("mci-loss-2026"),
 	}
 	if strings.TrimSpace(opts.LoadReportPath) != "" {
@@ -112,7 +120,15 @@ func (s *Server) Handler(boundAddr string) http.Handler {
 	s.hostAddr = boundAddr
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
+	mux.HandleFunc("/app.css", s.handleAsset("text/css; charset=utf-8", studioCSS))
+	mux.HandleFunc("/app.js", s.handleAsset("text/javascript; charset=utf-8", studioJS))
 	mux.HandleFunc("/api/state", s.guardAPI(s.handleState))
+	mux.HandleFunc("/api/settings", s.guardAPI(s.handleSettings))
+	mux.HandleFunc("/api/site/check", s.guardAPI(s.handleSiteCheck))
+	mux.HandleFunc("/api/links/test", s.guardAPI(s.handleLinksTest))
+	mux.HandleFunc("/api/qr", s.guardAPI(s.handleQR))
+	mux.HandleFunc("/api/monitor", s.guardAPI(s.handleMonitor))
+	mux.HandleFunc("/api/report/delete", s.guardAPI(s.handleReportDelete))
 	mux.HandleFunc("/api/scan/stream", s.guardStream(s.handleScanStream))
 	mux.HandleFunc("/api/scan/cancel", s.guardAPI(s.handleScanCancel))
 	mux.HandleFunc("/api/report/import", s.guardAPI(s.handleReportImport))
@@ -217,39 +233,6 @@ func detectIfaces() []IfaceInfo {
 	return out
 }
 
-func (s *Server) listHistory() []ReportHistoryItem {
-	entries, err := os.ReadDir(s.reportsDir)
-	if err != nil {
-		return nil
-	}
-	var out []ReportHistoryItem
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
-			continue
-		}
-		p := filepath.Join(s.reportsDir, e.Name())
-		rep, err := filternet.LoadReportJSON(p)
-		if err != nil {
-			continue
-		}
-		out = append(out, ReportHistoryItem{
-			ID:         rep.ReportID,
-			Path:       p,
-			CreatedUTC: rep.GeneratedAtUTC,
-			Region:     rep.Region,
-			Verdict:    rep.Summary.RootCauseVerdict,
-			Score:      rep.Summary.HealthScore,
-		})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].CreatedUTC > out[j].CreatedUTC
-	})
-	if len(out) > 20 {
-		out = out[:20]
-	}
-	return out
-}
-
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
@@ -259,15 +242,14 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	htmlBytes, err := renderStudioHTML(s.token, s.opts.Lang)
+	htmlBytes, err := renderStudioHTML(s.token, s.currentSettings())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", studioCSP)
+	setAssetHeaders(w)
 	_, _ = w.Write(htmlBytes)
 }
 
@@ -287,7 +269,8 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"repo_url":   filternet.RepoURL,
 		"os":         runtime.GOOS,
 		"arch":       runtime.GOARCH,
-		"lang":       s.opts.Lang,
+		"settings":   s.currentSettings(),
+		"monitor":    s.monitorSnapshot(),
 		"interfaces": detectIfaces(),
 		"presets":    paneltune.AvailablePresets(),
 		"history":    s.listHistory(),
@@ -314,71 +297,36 @@ func (s *Server) handleScanStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Connection", "keep-alive")
 
-	s.mu.Lock()
-	if s.scanBusy {
-		s.mu.Unlock()
-		writeSSE(w, flusher, "error", map[string]any{"error": "a scan is already running"})
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
-	s.scanCancel = cancel
-	s.scanBusy = true
-	s.mu.Unlock()
-	defer func() {
-		cancel()
-		s.mu.Lock()
-		s.scanCancel = nil
-		s.scanBusy = false
-		s.mu.Unlock()
-	}()
-
 	q := r.URL.Query()
+	on := func(k string) bool { return q.Get(k) == "1" || q.Get(k) == "true" }
 	lang := q.Get("lang")
 	if lang != "en" && lang != "fa" {
-		lang = s.opts.Lang
+		lang = s.currentSettings().Lang
 	}
-	region := filternet.NormalizeRegion(q.Get("region"))
-	iface := strings.TrimSpace(q.Get("iface"))
-	quick := q.Get("quick") == "1" || q.Get("quick") == "true"
-	noSpeed := q.Get("nospeed") == "1" || q.Get("nospeed") == "true"
-	redact := q.Get("redact") != "0" && q.Get("redact") != "false"
-	operator := strings.TrimSpace(q.Get("operator"))
-
-	_ = os.MkdirAll(s.reportsDir, 0o700)
-	ts := time.Now().UTC().Format("20060102-150405")
-	outHTML := filepath.Join(s.reportsDir, fmt.Sprintf("filternet-%s-%s.html", region, ts))
-	outJSON := filepath.Join(s.reportsDir, fmt.Sprintf("filternet-%s-%s.json", region, ts))
-
-	rep, err := filternet.Run(ctx, filternet.Options{
-		OutputHTMLPath: outHTML,
-		OutputJSONPath: outJSON,
-		WriteHTML:      true,
-		Lang:           lang,
-		Region:         region,
-		InterfaceName:  iface,
-		RedactIP:       redact,
-		Quick:          quick,
-		SkipSpeedtest:  noSpeed,
-		OperatorLabel:  operator,
-		OnProgress: func(p filternet.Progress) {
-			writeSSE(w, flusher, "progress", p)
-		},
+	res, err := s.runScan(r.Context(), ScanSettings{
+		Region:   q.Get("region"),
+		Iface:    q.Get("iface"),
+		Operator: q.Get("operator"),
+		Quick:    on("quick"),
+		NoSpeed:  on("nospeed"),
+		ShowIP:   q.Get("redact") == "0" || q.Get("redact") == "false",
+	}, lang, true, func(p filternet.Progress) {
+		writeSSE(w, flusher, "progress", p)
+	}, func(stage string, rep *filternet.Report) {
+		writeSSE(w, flusher, "partial", map[string]any{"stage": stage, "dpi": publicDPI(rep.DPI)})
 	})
 	if err != nil {
 		writeSSE(w, flusher, "error", map[string]any{"error": err.Error()})
 		return
 	}
-	plan := paneltune.DeriveTunePlan(rep)
 	s.mu.Lock()
-	s.activeRep = rep
-	s.activePlan = plan
+	s.activeRep, s.activePlan = res.Report, res.Plan
 	s.mu.Unlock()
-
 	writeSSE(w, flusher, "done", map[string]any{
-		"report":    rep,
-		"plan":      plan,
-		"json_path": outJSON,
-		"html_path": outHTML,
+		"report":    res.Report,
+		"plan":      res.Plan,
+		"json_path": res.JSONPath,
+		"html_path": res.HTMLPath,
 		"history":   s.listHistory(),
 	})
 }
@@ -415,18 +363,21 @@ func (s *Server) handleReportImport(w http.ResponseWriter, r *http.Request) {
 	if len(raw) == 0 && strings.TrimSpace(req.ReportText) != "" {
 		raw = []byte(req.ReportText)
 	}
-	var rep filternet.Report
-	if err := json.Unmarshal(raw, &rep); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid report JSON: " + err.Error()})
+	rep, err := parseReport(raw)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	rep.Summary = filternet.BuildDiagnosisSummary(&rep)
-	plan := paneltune.DeriveTunePlan(&rep)
+	if _, err := s.storeImported(rep); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	plan := paneltune.DeriveTunePlan(rep)
 	s.mu.Lock()
-	s.activeRep = &rep
+	s.activeRep = rep
 	s.activePlan = plan
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "report": rep, "plan": plan})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "report": rep, "plan": plan, "history": s.listHistory()})
 }
 
 func (s *Server) handleReportLoad(w http.ResponseWriter, r *http.Request) {
@@ -437,12 +388,7 @@ func (s *Server) handleReportLoad(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	cleanPath := filepath.Clean(strings.TrimSpace(req.Path))
-	if !strings.HasPrefix(cleanPath, filepath.Clean(s.reportsDir)) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "path outside reports directory"})
-		return
-	}
-	rep, err := filternet.LoadReportJSON(cleanPath)
+	rep, err := s.loadHistoryReport(req.Path)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
@@ -479,37 +425,40 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		OldText string `json:"old_text"`
 		NewText string `json:"new_text"`
+		OldPath string `json:"old_path"`
+		NewPath string `json:"new_path"`
 		Lang    string `json:"lang"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 24<<20)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	var oldRep, newRep filternet.Report
-	if err := json.Unmarshal([]byte(req.OldText), &oldRep); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid old report JSON: " + err.Error()})
+	read := func(path, text string) (*filternet.Report, error) {
+		if strings.TrimSpace(path) != "" {
+			return s.loadHistoryReport(path)
+		}
+		return parseReport([]byte(text))
+	}
+	oldRep, err := read(req.OldPath, req.OldText)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "old report: " + err.Error()})
 		return
 	}
-	if err := json.Unmarshal([]byte(req.NewText), &newRep); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid new report JSON: " + err.Error()})
+	newRep, err := read(req.NewPath, req.NewText)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "new report: " + err.Error()})
 		return
 	}
-	if (len(oldRep.DNS) > 0 || len(oldRep.DPI) > 0 || len(oldRep.Fastly) > 0) &&
-		(oldRep.Version != filternet.Version || oldRep.Summary.LayerScores == (filternet.LayerScoreBreakdown{})) {
-		oldRep.Summary = filternet.BuildDiagnosisSummary(&oldRep)
-	}
-	if (len(newRep.DNS) > 0 || len(newRep.DPI) > 0 || len(newRep.Fastly) > 0) &&
-		(newRep.Version != filternet.Version || newRep.Summary.LayerScores == (filternet.LayerScoreBreakdown{})) {
-		newRep.Summary = filternet.BuildDiagnosisSummary(&newRep)
-	}
-	diff := filternet.CompareReports(&oldRep, &newRep)
+	diff := filternet.CompareReports(oldRep, newRep)
 	lang := req.Lang
 	if lang != "fa" && lang != "en" {
-		lang = s.opts.Lang
+		lang = s.currentSettings().Lang
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":   true,
 		"diff": diff,
+		"old":  historyItem("", oldRep),
+		"new":  historyItem("", newRep),
 		"text": filternet.FormatReportDiff(diff, lang),
 	})
 }
@@ -685,9 +634,9 @@ func (s *Server) handlePanelRollback(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	cleanBak := filepath.Clean(strings.TrimSpace(req.BackupPath))
-	if !strings.HasPrefix(cleanBak, filepath.Clean(s.backupDir)) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "backup path outside backups directory"})
+	cleanBak, err := pathInside(s.backupDir, req.BackupPath)
+	if err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
 	rec, err := paneltune.LoadBackup(cleanBak)
@@ -748,7 +697,11 @@ func (s *Server) handleSubOptimize(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "bundle": bundle})
+	eps := make([]paneltune.LinkEndpoint, len(bundle.OptimizedLinks))
+	for i, l := range bundle.OptimizedLinks {
+		eps[i], _ = paneltune.ParseLinkEndpoint(l)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "bundle": bundle, "endpoints": eps})
 }
 
 func (s *Server) handleVPSScript(w http.ResponseWriter, r *http.Request) {
@@ -813,6 +766,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return err
 	}
+	srv.baseCtx = ctx
 	bound := ln.Addr().String()
 	urlStr := "http://" + bound + "/"
 	httpSrv := &http.Server{

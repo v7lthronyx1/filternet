@@ -19,7 +19,7 @@ import (
 func runGUISubcmd(args []string) {
 	fs := flag.NewFlagSet("gui", flag.ExitOnError)
 	addr := fs.String("addr", "127.0.0.1:0", "Loopback bind address")
-	lang := fs.String("lang", "fa", "Initial UI language (fa or en)")
+	lang := fs.String("lang", "", "UI language, fa or en (default: the last one used)")
 	noLaunch := fs.Bool("no-launch", false, "Do not auto-launch browser app window")
 	loadReport := fs.String("load-report", "", "Optional FilterNet JSON report to preload")
 	_ = fs.Parse(args)

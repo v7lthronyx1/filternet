@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -19,7 +20,7 @@ const (
 	AppName = "FilterNet"
 	Brand   = "V7lthronyx"
 	Author  = "Aiden Azad"
-	Version = "3.0.2"
+	Version = "3.1.0"
 	RepoURL = "https://github.com/v7lthronyx1/filternet"
 )
 
@@ -48,6 +49,7 @@ type Options struct {
 	SocketProtector   func(fd uintptr) error
 	CustomDialContext func(ctx context.Context, network, addr string) (net.Conn, error)
 	OnProgress        func(Progress)
+	OnPartial         func(stage string, rep *Report)
 }
 
 type Report struct {
@@ -91,6 +93,14 @@ func emitProgress(opts Options, stage string, pct int, detail string) {
 		})
 	}
 }
+
+func emitPartial(opts Options, stage string, rep *Report) {
+	if opts.OnPartial != nil {
+		opts.OnPartial(stage, rep)
+	}
+}
+
+var ErrCanceled = errors.New("scan canceled")
 
 func Run(ctx context.Context, opts Options) (*Report, error) {
 	if ctx == nil {
@@ -168,6 +178,10 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	rep.DPI = dpiMap
 	rep.HTTPBlock = httpBlk
 	rep.HTTPSStatus = cfHTTPS
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return nil, ErrCanceled
+	}
+	emitPartial(opts, "dpi", rep)
 
 	emitProgress(opts, "cloud", 46, "Testing Fastly POP stall thresholds and cloud reachability")
 	if !opts.Quick {
@@ -179,6 +193,10 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 
 	if !opts.SkipSpeedtest {
 		rep.Speedtest = RunSpeedtestComparisonWithRegion(ctx, pn, rc, stDur, opts.RedactIP)
+	}
+
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return nil, ErrCanceled
 	}
 
 	emitProgress(opts, "analyze", 85, "Computing root-cause verdict and Hiddify circumvention stack")
