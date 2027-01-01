@@ -20,7 +20,7 @@ const (
 	AppName = "FilterNet"
 	Brand   = "V7lthronyx"
 	Author  = "Aiden Azad"
-	Version = "3.1.0"
+	Version = "3.2.0"
 	RepoURL = "https://github.com/v7lthronyx1/filternet"
 )
 
@@ -70,18 +70,19 @@ type Report struct {
 	RegionLabelFA      string                  `json:"region_label_fa,omitempty"`
 	RegionConfigSource string                  `json:"region_config_source,omitempty"`
 	Lang               string                  `json:"lang"`
-	Redacted       bool                    `json:"redacted"`
-	HTMLPath       string                  `json:"html_path,omitempty"`
-	DNS            map[string]DNSResult    `json:"dns"`
-	Protocols      ProtocolSuite           `json:"protocols"`
-	DPI            map[string]TLSResult    `json:"dpi"`
-	HTTPBlock      HTTPBlockResult         `json:"http_blockpage"`
-	HTTPSStatus    HTTPFetchResult         `json:"cloudflare_https"`
-	Fastly         map[string]FastlyResult `json:"fastly"`
-	Cloud          map[string]TLSResult    `json:"cloud,omitempty"`
-	Speedtest      SpeedtestReport         `json:"speedtest"`
-	Summary        DiagnosisSummary        `json:"summary"`
-	SHA256Digest   string                  `json:"sha256_digest"`
+	Redacted           bool                    `json:"redacted"`
+	HTMLPath           string                  `json:"html_path,omitempty"`
+	DNS                map[string]DNSResult    `json:"dns"`
+	Protocols          ProtocolSuite           `json:"protocols"`
+	DPI                map[string]TLSResult    `json:"dpi"`
+	HTTPBlock          HTTPBlockResult         `json:"http_blockpage"`
+	HTTPSStatus        HTTPFetchResult         `json:"cloudflare_https"`
+	Fastly             map[string]FastlyResult `json:"fastly"`
+	Cloud              map[string]TLSResult    `json:"cloud,omitempty"`
+	Paths              *PathReport             `json:"paths,omitempty"`
+	Speedtest          SpeedtestReport         `json:"speedtest"`
+	Summary            DiagnosisSummary        `json:"summary"`
+	SHA256Digest       string                  `json:"sha256_digest"`
 }
 
 func emitProgress(opts Options, stage string, pct int, detail string) {
@@ -188,6 +189,12 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		rep.Cloud = RunCloudChecks(ctx, pn)
 	}
 	rep.Fastly = RunFastlyChecks(ctx, pn)
+
+	emitProgress(opts, "paths", 54, "Checking providers for early cutoffs, restricted addresses and UDP loss")
+	rep.Paths = RunPathChecks(ctx, pn, opts.Quick)
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return nil, ErrCanceled
+	}
 
 	emitProgress(opts, "speedtest", 62, "Benchmarking Domestic vs International latency and throughput")
 

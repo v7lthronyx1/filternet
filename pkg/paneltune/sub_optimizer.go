@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -129,6 +130,15 @@ func optimizeShareLink(raw string, plan TunePlan) (string, int, []string) {
 				}
 			}
 		}
+		if addStr, _ := obj["add"].(string); plan.PreferIPv6Direct {
+			if ip := net.ParseIP(strings.TrimSpace(addStr)); ip != nil && ip.To4() == nil {
+				score += 12
+				if rem, _ := obj["ps"].(string); !strings.Contains(rem, "[ipv6-direct]") {
+					obj["ps"] = strings.TrimSpace(rem + " [ipv6-direct]")
+				}
+				changes = append(changes, "promoted native IPv6 endpoint above IPv4 TCP quota")
+			}
+		}
 		outBytes, _ := json.Marshal(obj)
 		return "vmess://" + base64.StdEncoding.EncodeToString(outBytes), score, changes
 	}
@@ -193,6 +203,19 @@ func optimizeShareLink(raw string, plan TunePlan) (string, int, []string) {
 				u.Fragment = strings.TrimSpace(u.Fragment + " [alt-port]")
 			}
 		}
+		if (netType == "xhttp" || netType == "splithttp") && (plan.RelayCarrierMode == "icmp-wireguard" || hasFingerprint(plan.DPIFingerprint, "POST_HANDSHAKE_TCP_QUOTA") || hasFingerprint(plan.DPIFingerprint, "FLOW_CUTOFF_EARLY")) && q.Get("mode") == "" {
+			q.Set("mode", "packet-up")
+			changes = append(changes, "vless: set xhttp mode=packet-up for byte-quota resilience")
+		}
+		if plan.PreferIPv6Direct {
+			if ip := net.ParseIP(u.Hostname()); ip != nil && ip.To4() == nil {
+				score += 12
+				if !strings.Contains(u.Fragment, "[ipv6-direct]") {
+					u.Fragment = strings.TrimSpace(u.Fragment + " [ipv6-direct]")
+				}
+				changes = append(changes, "promoted native IPv6 endpoint above IPv4 TCP quota")
+			}
+		}
 		u.RawQuery = q.Encode()
 		return u.String(), score, changes
 
@@ -212,6 +235,15 @@ func optimizeShareLink(raw string, plan TunePlan) (string, int, []string) {
 		}
 		if plan.ForcePort443 && port != "443" {
 			score -= 25
+		}
+		if plan.PreferIPv6Direct {
+			if ip := net.ParseIP(u.Hostname()); ip != nil && ip.To4() == nil {
+				score += 12
+				if !strings.Contains(u.Fragment, "[ipv6-direct]") {
+					u.Fragment = strings.TrimSpace(u.Fragment + " [ipv6-direct]")
+				}
+				changes = append(changes, "promoted native IPv6 endpoint above IPv4 TCP quota")
+			}
 		}
 		u.RawQuery = q.Encode()
 		return u.String(), score, changes
@@ -448,15 +480,19 @@ func buildClientOverlays(links []string, plan TunePlan) (string, string) {
 	for _, fb := range plan.FallbackDoH {
 		xrayDNS = append(xrayDNS, fb)
 	}
+	ds := "UseIPv4"
+	if plan.PreferIPv6Direct {
+		ds = "UseIP"
+	}
 	xrayOutbounds := []any{
-		map[string]any{"tag": "direct", "protocol": "freedom", "settings": map[string]any{"domainStrategy": "UseIPv4"}},
+		map[string]any{"tag": "direct", "protocol": "freedom", "settings": map[string]any{"domainStrategy": ds}},
 	}
 	if plan.FragmentEnabled {
 		xrayOutbounds = append(xrayOutbounds, map[string]any{
 			"tag":      "fragment",
 			"protocol": "freedom",
 			"settings": map[string]any{
-				"domainStrategy": "UseIPv4",
+				"domainStrategy": ds,
 				"fragment": map[string]any{
 					"packets":  nonEmptyStr(plan.FragmentPackets, "tlshello"),
 					"length":   nonEmptyStr(plan.FragmentLength, "10-20"),

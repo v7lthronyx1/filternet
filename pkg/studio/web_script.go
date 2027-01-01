@@ -66,7 +66,7 @@ const TEXT = {
   cfg_note: ["این تست مسیر تا سرور را می‌سنجد و وارد حساب نمی‌شود؛ کانفیگ منقضی هم ممکن است سالم دیده شود.", "This tests the path to the server without logging in, so an expired config can still look fine."],
   cfg_out: ["خروجی", "Output"], tab_links: ["لینک‌ها", "Links"], tab_b64: ["Base64", "Base64"], tab_sb: ["sing-box", "sing-box"], tab_xray: ["Xray", "Xray"],
   c_name: ["نام", "Name"], c_type: ["نوع", "Type"], c_server: ["سرور", "Server"], c_result: ["نتیجه", "Result"], c_ping: ["تأخیر", "Latency"], qr: ["QR", "QR"], qr_hint: ["با برنامه گوشی اسکن کن. این کد روی همین دستگاه ساخته شده است.", "Scan it with your phone app. The code was made on this device."], unnamed: ["بی‌نام", "Unnamed"],
-  ls_ok: ["در دسترس", "Reachable"], ls_lossy: ["{n}٪ افت بسته", "{n}% packet loss"], ls_needs_fragment: ["فقط با فرگمنت", "Only with fragment"], ls_tls_blocked: ["قطع در TLS", "Cut at TLS"], ls_timeout: ["بی‌پاسخ", "No answer"], ls_refused: ["پورت بسته", "Port closed"], ls_unresolved: ["دامنه پیدا نشد", "Domain not found"], ls_quic_ok: ["QUIC پاسخ داد", "QUIC answered"], ls_quic_silent: ["QUIC بی‌پاسخ", "QUIC silent"], ls_untestable: ["قابل تست نیست", "Can’t be tested"], ls_invalid: ["لینک خراب", "Broken link"],
+  ls_ok: ["در دسترس", "Reachable"], ls_lossy: ["{n}٪ افت بسته", "{n}% packet loss"], ls_needs_fragment: ["فقط با فرگمنت", "Only with fragment"], ls_quota_frozen: ["قفل بعد از ۱ کیلوبایت", "Freezes after ~1 KB"], ls_tls_blocked: ["قطع در TLS", "Cut at TLS"], ls_timeout: ["بی‌پاسخ", "No answer"], ls_refused: ["پورت بسته", "Port closed"], ls_unresolved: ["دامنه پیدا نشد", "Domain not found"], ls_quic_ok: ["QUIC پاسخ داد", "QUIC answered"], ls_quic_silent: ["QUIC بی‌پاسخ", "QUIC silent"], ls_untestable: ["قابل تست نیست", "Can’t be tested"], ls_invalid: ["لینک خراب", "Broken link"],
   srv_title: ["تنظیم سرور و پنل", "Tune a server or panel"], srv_sub: ["اول تغییرات را ببین، بعد اعمال کن. قبل از هر تغییر یک بکاپ ساخته می‌شود.", "See the changes first, then apply. A backup is saved before every change."],
   plan: ["تنظیمات پیشنهادی", "Suggested settings"], plan_source: ["منبع", "Source"], plan_from_scan: ["آخرین اسکن", "Latest scan"], plan_current: ["تنظیم فعلی", "Current settings"],
   plan_sni: ["SNI برای Reality", "Reality SNI"], plan_len: ["طول فرگمنت", "Fragment length"], plan_int: ["فاصله فرگمنت", "Fragment interval"], plan_doh: ["آدرس DNS امن", "Secure DNS address"],
@@ -577,8 +577,8 @@ async function checkSites(list) {
   $("site-go").disabled = false;
 }
 
-const LINK_KIND = {ok: "ok", lossy: "warn", needs_fragment: "warn", quic_ok: "ok", tls_blocked: "bad", timeout: "bad", refused: "bad", unresolved: "bad", invalid: "bad", quic_silent: "warn", untestable: "none"};
-const LINK_RANK = ["ok", "quic_ok", "lossy", "needs_fragment", "quic_silent", "untestable", "tls_blocked", "refused", "timeout", "unresolved", "invalid"];
+const LINK_KIND = {ok: "ok", lossy: "warn", needs_fragment: "warn", quic_ok: "ok", quota_frozen: "bad", tls_blocked: "bad", timeout: "bad", refused: "bad", unresolved: "bad", invalid: "bad", quic_silent: "warn", untestable: "none"};
+const LINK_RANK = ["ok", "quic_ok", "lossy", "needs_fragment", "quic_silent", "untestable", "quota_frozen", "tls_blocked", "refused", "timeout", "unresolved", "invalid"];
 const usable = l => l.res && ["ok", "quic_ok", "lossy", "needs_fragment"].includes(l.res.status);
 function cfgLine(text, err) { $("cfg-line").textContent = text; $("cfg-line").classList.toggle("err", !!err); }
 function renderLinks() {
@@ -589,7 +589,7 @@ function renderLinks() {
     h("tbody", null, S.links.map(l => {
       const ep = l.ep || {};
       const type = [ep.protocol, ep.transport, ep.security].filter(Boolean).join(" ");
-      return h("tr", null, h("td", {class: "clip"}, h("bdi", null, ep.name || t("unnamed"))), h("td", {class: "n"}, ltr(type)), h("td", {class: "clip"}, ltr(ep.port ? ep.host + ":" + ep.port : ep.host || "")),
+      return h("tr", null, h("td", {class: "clip"}, h("bdi", null, ep.name || t("unnamed"))), h("td", {class: "n"}, ltr(type)), h("td", {class: "clip"}, ltr(ep.port ? (ep.host && ep.host.includes(":") ? "[" + ep.host + "]" : ep.host || "") + ":" + ep.port : ep.host || "")),
         h("td", null, l.res ? state(LINK_KIND[l.res.status], t("ls_" + l.res.status, {n: num(l.res.loss_pct)})) : l.wait ? h("span", {class: "note"}, "…") : ""),
         h("td", {class: "n"}, l.res && l.res.tcp_ms > 0 ? ms(l.res.tcp_ms) : ""),
         h("td", {class: "end"}, h("button", {type: "button", class: "btn", onclick: () => showQR(l)}, t("qr")), " ", h("button", {type: "button", class: "btn", onclick: () => copy(l.link)}, t("copy"))));

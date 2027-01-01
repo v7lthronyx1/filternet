@@ -33,6 +33,9 @@ type TunePlan struct {
 	EnableMux             bool     `json:"enable_mux"`
 	MuxConcurrency        int      `json:"mux_concurrency"`
 	PreferXHTTP           bool     `json:"prefer_xhttp"`
+	PreferIPv6Direct      bool     `json:"prefer_ipv6_direct,omitempty"`
+	DisableMTUProbing     bool     `json:"disable_mtu_probing,omitempty"`
+	RelayCarrierMode      string   `json:"relay_carrier_mode,omitempty"`
 	DisableUDPTransports  bool     `json:"disable_udp_transports"`
 	ForcePort443          bool     `json:"force_port_443"`
 	ClampMTU              int      `json:"clamp_mtu"`
@@ -95,6 +98,11 @@ type PresetInfo struct {
 func AvailablePresets() []PresetInfo {
 	return []PresetInfo{
 		{
+			Name:    "gfw-tcp-quota-2027",
+			LabelEN: "Iran GFW Post-Handshake ~1.2KB TCP Quota & SNI Whitelist (Jan 2027)",
+			LabelFA: "فیلترینگ سقف ۱.۲ کیلوبایت TCP، وایت‌لیست SNI و بایپس IPv6 / ICMP+WG (۲۰۲۷)",
+		},
+		{
 			Name:    "mci-loss-2026",
 			LabelEN: "MCI High-Loss & Record-Split (Dec 2026)",
 			LabelFA: "همراه اول — افت شدید هاپ ۳ و Record Split",
@@ -114,6 +122,40 @@ func AvailablePresets() []PresetInfo {
 
 func PresetTunePlan(name string) TunePlan {
 	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "gfw-tcp-quota-2027":
+		p := TunePlan{
+			SourceReportID:        "PRESET-GFW-QUOTA-2027",
+			SourceVerdict:         "ISP_CORE_FILTERING_CONFIRMED",
+			HealthScore:           6,
+			DPIProfile:            "POST_HANDSHAKE_QUOTA_WHITELIST",
+			DPIFingerprint:        []string{"POST_HANDSHAKE_TCP_QUOTA", "ASN_BOUND_SNI_WHITELIST", "CLOUDFLARE_ECH_BLOCKED", "QUIC_UDP_BLACKHOLE"},
+			PresetName:            "gfw-tcp-quota-2027",
+			RecommendedRealitySNI: "www.microsoft.com",
+			HealthyRealitySNIs:    []string{"www.microsoft.com", "speed.cloudflare.com", "cdnjs.cloudflare.com"},
+			BlockedRealitySNIs:    []string{"dns.google", "cloudflare-ech.com", "workers.dev", "pages.dev"},
+			FragmentEnabled:       false,
+			FragmentPackets:       "tlshello",
+			FragmentLength:        "10-20",
+			FragmentInterval:      "10-20",
+			FragmentReasonEN:      "Post-handshake ~1.2 KB byte-quota counts cumulative TCP stream bytes regardless of ClientHello splitting; use IPv6 + XHTTP packet-up + Mux=OFF or ICMP+WireGuard relay transit.",
+			FragmentReasonFA:      "سقف ~۱.۲ کیلوبایت بایت‌های تجمعی TCP را می‌شمارد و فرگمنت ClientHello اثری ندارد؛ از IPv6 + XHTTP packet-up + Mux=OFF یا پل ICMP+WireGuard استفاده کنید.",
+			EnableMux:             false,
+			MuxConcurrency:        4,
+			PreferXHTTP:           true,
+			PreferIPv6Direct:      true,
+			DisableMTUProbing:     true,
+			RelayCarrierMode:      "icmp-wireguard",
+			DisableUDPTransports:  true,
+			ForcePort443:          true,
+			ClampMTU:              1320,
+			PrimaryDoH:            "https://8.8.8.8/dns-query",
+			FallbackDoH:           []string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query"},
+			CleanTCP53:            []string{"8.8.8.8", "1.1.1.1"},
+			EnableBBR:             true,
+			EnableTCPFastOpen:     true,
+		}
+		populatePlanActions(&p)
+		return p
 	case "irancell-antifrag-2026":
 		p := TunePlan{
 			SourceReportID:        "PRESET-IRANCELL-2026",
@@ -318,9 +360,31 @@ func DeriveTunePlan(rep *filternet.Report) TunePlan {
 
 	plan.EnableMux = s.AccessBackboneDegraded || s.UploadStallDetected || (s.IntlSingleStreamRatio > 0 && s.IntlSingleStreamRatio < 0.70)
 	plan.PreferXHTTP = s.AccessBackboneDegraded || s.UploadStallDetected || s.AntiFragTrapDetected
+	if s.PostHandshakeQuotaDetected || len(s.FlowCutoffProviders) > 0 {
+		plan.EnableMux = false
+		plan.PreferXHTTP = true
+		plan.PreferIPv6Direct = true
+		plan.DisableMTUProbing = true
+		if s.PostHandshakeQuotaDetected {
+			plan.ClampMTU = 1320
+			plan.RelayCarrierMode = "icmp-wireguard"
+		}
+	}
+	if s.ECHOuterSNIBlocked || s.ASNBoundSNIWhitelist {
+		seenBlocked := map[string]bool{}
+		for _, b := range plan.BlockedRealitySNIs {
+			seenBlocked[strings.ToLower(strings.TrimSpace(b))] = true
+		}
+		for _, bad := range []string{"cloudflare-ech.com", "workers.dev", "pages.dev"} {
+			if !seenBlocked[bad] {
+				plan.BlockedRealitySNIs = append(plan.BlockedRealitySNIs, bad)
+				seenBlocked[bad] = true
+			}
+		}
+	}
 	plan.DisableUDPTransports = s.QUICBlocked
 	plan.ForcePort443 = s.AltPortsBlocked
-	if s.UDPLargePacketDrop || s.UploadStallDetected {
+	if plan.ClampMTU == 0 && (s.UDPLargePacketDrop || s.UploadStallDetected) {
 		plan.ClampMTU = 1280
 	}
 
@@ -387,6 +451,18 @@ func populatePlanActions(p *TunePlan) {
 	if p.ClampMTU > 0 {
 		p.ActionsEN = append(p.ActionsEN, fmt.Sprintf("Clamp WireGuard MTU to %d and keepalive to 25s", p.ClampMTU))
 		p.ActionsFA = append(p.ActionsFA, fmt.Sprintf("تنظیم MTU وایرگارد روی %d و Keepalive روی 25 ثانیه", p.ClampMTU))
+	}
+	if p.PreferIPv6Direct {
+		p.ActionsEN = append(p.ActionsEN, "Promote native dual-stack IPv6 endpoints and enable IPv6 listener (::) when available")
+		p.ActionsFA = append(p.ActionsFA, "اولویت‌دهی لینک‌های بومی IPv6 و فعال‌سازی شنود دوپشته (::) در سرور")
+	}
+	if p.DisableMTUProbing {
+		p.ActionsEN = append(p.ActionsEN, "Disable Linux PLPMTUD (net.ipv4.tcp_mtu_probing=0, tcp_base_mss=1024) to prevent MSS=48B collapse")
+		p.ActionsFA = append(p.ActionsFA, "غیرفعال‌سازی tcp_mtu_probing لینوکس (مقدار 0 و tcp_base_mss=1024) برای جلوگیری از سقوط MSS به ۴۸ بایت")
+	}
+	if p.RelayCarrierMode == "icmp-wireguard" {
+		p.ActionsEN = append(p.ActionsEN, "Use WireGuard (MTU 1320) over udp2raw ICMP carrier for relay-to-exit transit")
+		p.ActionsFA = append(p.ActionsFA, "استفاده از تانل WireGuard (MTU 1320) روی حامل ICMP (udp2raw) برای پل ریلی")
 	}
 	if p.EnableBBR {
 		p.ActionsEN = append(p.ActionsEN, "Enable Linux TCP BBR + fq qdisc + TCP Fast Open")

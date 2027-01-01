@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"github.com/v7lthronyx1/filternet/pkg/filternet"
+	"github.com/v7lthronyx1/filternet/pkg/history"
 	"github.com/v7lthronyx1/filternet/pkg/paneltune"
+	"github.com/v7lthronyx1/filternet/pkg/update"
 )
 
 type Options struct {
@@ -28,6 +30,7 @@ type Options struct {
 	BackupDir      string
 	ReportsDir     string
 	SettingsPath   string
+	UpdateURL      string
 }
 
 type IfaceInfo struct {
@@ -36,14 +39,15 @@ type IfaceInfo struct {
 }
 
 type Server struct {
-	opts       Options
-	token      string
-	hostAddr   string
-	reportsDir string
-	backupDir  string
-	setPath    string
-	setMu      sync.Mutex
-	baseCtx    context.Context
+	opts      Options
+	token     string
+	hostAddr  string
+	reports   *history.Store
+	updates   update.Checker
+	backupDir string
+	setPath   string
+	setMu     sync.Mutex
+	baseCtx   context.Context
 
 	mu         sync.Mutex
 	settings   Settings
@@ -52,17 +56,6 @@ type Server struct {
 	scanCancel context.CancelFunc
 	scanBusy   bool
 	mon        monitor
-
-	histMu    sync.Mutex
-	histCache map[string]cachedHistoryItem
-}
-
-func defaultReportsDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return filepath.Join(os.TempDir(), "filternet-reports")
-	}
-	return filepath.Join(home, ".config", "filternet", "reports")
 }
 
 func newToken() string {
@@ -75,17 +68,14 @@ func NewServer(opts Options) (*Server, error) {
 	if strings.TrimSpace(opts.Addr) == "" {
 		opts.Addr = "127.0.0.1:0"
 	}
-	repDir := strings.TrimSpace(opts.ReportsDir)
-	if repDir == "" {
-		repDir = defaultReportsDir()
-	}
+	reports := history.Open(opts.ReportsDir)
 	bakDir := strings.TrimSpace(opts.BackupDir)
 	if bakDir == "" {
 		bakDir = paneltune.DefaultBackupDir()
 	}
 	setPath := strings.TrimSpace(opts.SettingsPath)
 	if setPath == "" {
-		setPath = filepath.Join(filepath.Dir(repDir), "studio.json")
+		setPath = filepath.Join(filepath.Dir(reports.Dir), "studio.json")
 	}
 	settings := loadSettings(setPath)
 	if opts.Lang == "en" || opts.Lang == "fa" {
@@ -94,7 +84,8 @@ func NewServer(opts Options) (*Server, error) {
 	s := &Server{
 		opts:       opts,
 		token:      newToken(),
-		reportsDir: repDir,
+		reports:    reports,
+		updates:    update.Checker{URL: opts.UpdateURL, CachePath: filepath.Join(filepath.Dir(setPath), "update.json")},
 		backupDir:  bakDir,
 		setPath:    setPath,
 		baseCtx:    context.Background(),
@@ -128,6 +119,7 @@ func (s *Server) Handler(boundAddr string) http.Handler {
 	mux.HandleFunc("/api/links/test", s.guardAPI(s.handleLinksTest))
 	mux.HandleFunc("/api/qr", s.guardAPI(s.handleQR))
 	mux.HandleFunc("/api/monitor", s.guardAPI(s.handleMonitor))
+	mux.HandleFunc("/api/update", s.guardAPI(s.handleUpdate))
 	mux.HandleFunc("/api/report/delete", s.guardAPI(s.handleReportDelete))
 	mux.HandleFunc("/api/scan/stream", s.guardStream(s.handleScanStream))
 	mux.HandleFunc("/api/scan/cancel", s.guardAPI(s.handleScanCancel))
@@ -140,6 +132,7 @@ func (s *Server) Handler(boundAddr string) http.Handler {
 	mux.HandleFunc("/api/panel/rollback", s.guardAPI(s.handlePanelRollback))
 	mux.HandleFunc("/api/sub/optimize", s.guardAPI(s.handleSubOptimize))
 	mux.HandleFunc("/api/vps/script", s.guardAPI(s.handleVPSScript))
+	mux.HandleFunc("/api/vps/icmp-tunnel", s.guardAPI(s.handleVPSICMPTunnel))
 	mux.HandleFunc("/api/vps/ssh-run", s.guardAPI(s.handleVPSSSHRun))
 	mux.HandleFunc("/api/desktop/shortcut", s.guardAPI(s.handleDesktopShortcut))
 	return mux
@@ -273,7 +266,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"monitor":    s.monitorSnapshot(),
 		"interfaces": detectIfaces(),
 		"presets":    paneltune.AvailablePresets(),
-		"history":    s.listHistory(),
+		"history":    s.reports.List(),
 		"backups":    backups,
 		"scan_busy":  busy,
 		"report":     rep,
@@ -327,7 +320,7 @@ func (s *Server) handleScanStream(w http.ResponseWriter, r *http.Request) {
 		"plan":      res.Plan,
 		"json_path": res.JSONPath,
 		"html_path": res.HTMLPath,
-		"history":   s.listHistory(),
+		"history":   s.reports.List(),
 	})
 }
 
@@ -363,12 +356,12 @@ func (s *Server) handleReportImport(w http.ResponseWriter, r *http.Request) {
 	if len(raw) == 0 && strings.TrimSpace(req.ReportText) != "" {
 		raw = []byte(req.ReportText)
 	}
-	rep, err := parseReport(raw)
+	rep, err := history.ParseReport(raw)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	if _, err := s.storeImported(rep); err != nil {
+	if _, err := s.reports.Import(rep); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
@@ -377,7 +370,7 @@ func (s *Server) handleReportImport(w http.ResponseWriter, r *http.Request) {
 	s.activeRep = rep
 	s.activePlan = plan
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "report": rep, "plan": plan, "history": s.listHistory()})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "report": rep, "plan": plan, "history": s.reports.List()})
 }
 
 func (s *Server) handleReportLoad(w http.ResponseWriter, r *http.Request) {
@@ -388,7 +381,7 @@ func (s *Server) handleReportLoad(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	rep, err := s.loadHistoryReport(req.Path)
+	rep, err := s.reports.Load(req.Path)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
@@ -435,9 +428,9 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 	}
 	read := func(path, text string) (*filternet.Report, error) {
 		if strings.TrimSpace(path) != "" {
-			return s.loadHistoryReport(path)
+			return s.reports.Load(path)
 		}
-		return parseReport([]byte(text))
+		return history.ParseReport([]byte(text))
 	}
 	oldRep, err := read(req.OldPath, req.OldText)
 	if err != nil {
@@ -457,8 +450,8 @@ func (s *Server) handleDiff(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":   true,
 		"diff": diff,
-		"old":  historyItem("", oldRep),
-		"new":  historyItem("", newRep),
+		"old":  history.NewItem("", oldRep),
+		"new":  history.NewItem("", newRep),
 		"text": filternet.FormatReportDiff(diff, lang),
 	})
 }
@@ -634,7 +627,7 @@ func (s *Server) handlePanelRollback(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	cleanBak, err := pathInside(s.backupDir, req.BackupPath)
+	cleanBak, err := history.PathInside(s.backupDir, req.BackupPath)
 	if err != nil {
 		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": err.Error()})
 		return
@@ -716,6 +709,20 @@ func (s *Server) handleVPSScript(w http.ResponseWriter, r *http.Request) {
 	plan := s.resolvePlan(req.Plan)
 	script := paneltune.BuildVPSTuneScript(plan, req.Options)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "script": script})
+}
+
+func (s *Server) handleVPSICMPTunnel(w http.ResponseWriter, r *http.Request) {
+	var cfg paneltune.ICMPTunnelConfig
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&cfg); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	bundle, err := paneltune.BuildICMPTunnelScripts(cfg)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "bundle": bundle})
 }
 
 func (s *Server) handleVPSSSHRun(w http.ResponseWriter, r *http.Request) {

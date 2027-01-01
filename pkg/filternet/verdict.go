@@ -55,7 +55,21 @@ type DiagnosisSummary struct {
 	IntlSingleStreamRatio  float64             `json:"intl_single_stream_ratio,omitempty"`
 	CloudBlockedCount      int                 `json:"cloud_blocked_count"`
 	CloudTotalCount        int                 `json:"cloud_total_count"`
-	RecommendedProtocols   []string            `json:"recommended_protocols"`
+	TunnelInPath           bool                `json:"tunnel_in_path,omitempty"`
+	FlowCutoffProviders    []string            `json:"flow_cutoff_providers,omitempty"`
+	FlowCutoffPackets      int                 `json:"flow_cutoff_packets,omitempty"`
+	FlowCutoffMinPackets   int                 `json:"flow_cutoff_min_packets,omitempty"`
+	FlowSlowedProviders    []string            `json:"flow_slowed_providers,omitempty"`
+	GreylistedProviders    []string            `json:"greylisted_providers,omitempty"`
+	OpenProviders          []string            `json:"open_providers,omitempty"`
+	UDPSelectiveLoss           bool                `json:"udp_selective_loss,omitempty"`
+	UDPFlowCutoff              bool                `json:"udp_flow_cutoff,omitempty"`
+	PostHandshakeQuotaDetected bool                `json:"post_handshake_quota_detected,omitempty"`
+	QuotaCliffBytes            int                 `json:"quota_cliff_bytes,omitempty"`
+	ASNBoundSNIWhitelist       bool                `json:"asn_bound_sni_whitelist,omitempty"`
+	ECHOuterSNIBlocked         bool                `json:"ech_outer_sni_blocked,omitempty"`
+	SameIPBlockedSNIs          []string            `json:"same_ip_blocked_snis,omitempty"`
+	RecommendedProtocols       []string            `json:"recommended_protocols"`
 	RecommendedFragment    string              `json:"recommended_fragment"`
 	RecommendedDNS         string              `json:"recommended_dns"`
 	HeadlineFA             string              `json:"headline_fa"`
@@ -318,6 +332,8 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 		}
 	}
 
+	applyPathReport(&sum, rep.Paths)
+
 	penalty := 0
 	if sum.DNSSpoofed {
 		penalty += 18
@@ -377,6 +393,7 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 	if sum.FastlyStalledCount > 0 {
 		sum.DPIFingerprint = append(sum.DPIFingerprint, "FASTLY_STALL_DETECTED")
 	}
+	sum.DPIFingerprint = append(sum.DPIFingerprint, pathFingerprints(&sum)...)
 
 	if sum.SNIResetConfirmed {
 		penalty += 20
@@ -392,6 +409,7 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 	if sum.CloudTotalCount > 0 && sum.CloudBlockedCount > 0 {
 		penalty += 10
 	}
+	penalty += pathPenalty(&sum)
 	if penalty > 92 {
 		penalty = 92
 	}
@@ -431,7 +449,7 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 		sum.RootCauseVerdict = "LOCAL_LINK_OR_SIGNAL_WEAK"
 	} else if !st.DomesticTier.OK && st.DomesticTier.Sent > 0 && st.DomesticTier.LossPct >= 40 {
 		sum.RootCauseVerdict = "DOMESTIC_BACKBONE_CONGESTED"
-	} else if sum.DNSSpoofed || sum.SNIResetConfirmed || sum.InlineHTTP302Injected || sum.AntiFragTrapDetected || httpBlockConfirmed || sum.QUICBlocked || sum.FastlyStalledCount > 0 {
+	} else if sum.DNSSpoofed || sum.SNIResetConfirmed || sum.InlineHTTP302Injected || sum.AntiFragTrapDetected || httpBlockConfirmed || sum.QUICBlocked || sum.FastlyStalledCount > 0 || len(sum.FlowCutoffProviders) > 0 || len(sum.GreylistedProviders) > 0 || sum.PostHandshakeQuotaDetected || sum.ASNBoundSNIWhitelist || sum.ECHOuterSNIBlocked {
 		sum.RootCauseVerdict = "ISP_CORE_FILTERING_CONFIRMED"
 	} else if st.DownloadRatio >= 3.0 {
 		sum.RootCauseVerdict = "INTERNATIONAL_THROTTLING_SEVERE"
@@ -439,7 +457,9 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 		sum.RootCauseVerdict = "CLEAN_UNFILTERED_CONNECTION"
 	}
 
-	if sum.QUICBlocked || sum.SNIResetConfirmed || sum.InlineHTTP302Injected || sum.AntiFragTrapDetected {
+	if sum.PostHandshakeQuotaDetected {
+		sum.RecommendedProtocols = []string{"vless-reality-xhttp-ipv6", "vless-reality-xhttp", "vless-reality-vision-ipv6", "wireguard-over-icmp-relay"}
+	} else if sum.QUICBlocked || sum.SNIResetConfirmed || sum.InlineHTTP302Injected || sum.AntiFragTrapDetected {
 		sum.RecommendedProtocols = []string{"vless-reality-xhttp", "vless-reality-vision", "vless-ws-cdn", "trojan-tls"}
 	}
 
@@ -450,6 +470,8 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 		sum.DPIProfile = "INLINE_HTTP302_PROXY"
 	case sum.MidPathRSTDetected || sum.SNIResetConfirmed:
 		sum.DPIProfile = "MID_PATH_RST_INJECTOR"
+	case sum.PostHandshakeQuotaDetected || sum.ASNBoundSNIWhitelist:
+		sum.DPIProfile = "POST_HANDSHAKE_QUOTA_WHITELIST"
 	case sum.QUICBlocked:
 		sum.DPIProfile = "UDP_QUIC_DROPPER"
 	case httpBlockConfirmed:
@@ -474,6 +496,7 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 		sum.HeadlineFA = "فیلترینگ سنگین یا مسمومیت DNS در مسیر فعلی مشاهده نشد"
 	}
 
+	addTunnelFinding(&sum)
 	if st.Domestic.OK || st.International.OK {
 		domLabelEN := nonEmpty(rep.RegionLabelEN, "Domestic")
 		domLabelFA := nonEmpty(rep.RegionLabelFA, "داخل کشور")
@@ -627,7 +650,9 @@ func BuildDiagnosisSummary(rep *Report) DiagnosisSummary {
 		sum.FindingsFA = append(sum.FindingsFA, fmt.Sprintf("%d از %d دیتاسنتر ابری مسدود یا دچار تایم‌اوت هستند؛ برای سرورهای آسیب‌دیده حتماً از CDN یا رنج سالم استفاده کنید.", sum.CloudBlockedCount, sum.CloudTotalCount))
 	}
 
+	addPathFindings(&sum, rep.Paths)
 	buildAggressivePlaybook(&sum, rep, d, cleanTCP53Servers)
+	addPathPlaybook(&sum)
 	return sum
 }
 
@@ -682,6 +707,12 @@ func computeLayerScores(sum *DiagnosisSummary, st SpeedtestReport, httpBlockConf
 	if sum.AltPortsBlocked {
 		transport -= 25
 	}
+	if sum.UDPSelectiveLoss || sum.UDPFlowCutoff {
+		transport -= 25
+	}
+	if sum.PostHandshakeQuotaDetected {
+		transport -= 25
+	}
 
 	dpi := 100
 	if sum.SNIResetConfirmed {
@@ -696,6 +727,9 @@ func computeLayerScores(sum *DiagnosisSummary, st SpeedtestReport, httpBlockConf
 	if httpBlockConfirmed {
 		dpi -= 20
 	}
+	if sum.PostHandshakeQuotaDetected || sum.ASNBoundSNIWhitelist {
+		dpi -= 30
+	}
 
 	cdn := 100
 	if sum.FastlyAllStalled {
@@ -709,6 +743,9 @@ func computeLayerScores(sum *DiagnosisSummary, st SpeedtestReport, httpBlockConf
 		} else {
 			cdn -= 25
 		}
+	}
+	if len(sum.FlowCutoffProviders) > 0 || len(sum.GreylistedProviders) > 0 {
+		cdn -= 25
 	}
 
 	spd := 100
@@ -830,7 +867,7 @@ func BuildHiddifySnippetJSON(sum DiagnosisSummary) string {
 		BlockQuic:        sum.QUICBlocked,
 		TLSTricks:        tricks,
 	}
-	if sum.AccessBackboneDegraded || (sum.IntlSingleStreamRatio > 0 && sum.IntlSingleStreamRatio < 0.70) {
+	if (sum.AccessBackboneDegraded || (sum.IntlSingleStreamRatio > 0 && sum.IntlSingleStreamRatio < 0.70)) && !sum.PostHandshakeQuotaDetected && len(sum.FlowCutoffProviders) == 0 {
 		cfg.Mux = &hiddifyMuxSnippet{
 			Enable:     true,
 			Padding:    true,
@@ -856,11 +893,15 @@ func BuildXrayFragmentJSON(sum DiagnosisSummary) string {
 		}
 		extra += fmt.Sprintf(",\n  \"dohServers\": [%s]", strings.Join(fallbacks, ", "))
 	}
-	if sum.AccessBackboneDegraded || (sum.IntlSingleStreamRatio > 0 && sum.IntlSingleStreamRatio < 0.70) {
+	if (sum.AccessBackboneDegraded || (sum.IntlSingleStreamRatio > 0 && sum.IntlSingleStreamRatio < 0.70)) && !sum.PostHandshakeQuotaDetected && len(sum.FlowCutoffProviders) == 0 {
 		extra += ",\n  \"mux\": { \"enabled\": true, \"concurrency\": 4 }"
 	}
+	ds := "UseIPv4"
+	if sum.PostHandshakeQuotaDetected {
+		ds = "UseIP"
+	}
 	if sum.RecommendedFragment == "" || sum.RecommendedFragment == "none" {
-		return fmt.Sprintf("{\n  \"outbounds\": [\n    {\n      \"tag\": \"direct\",\n      \"protocol\": \"freedom\",\n      \"settings\": { \"domainStrategy\": \"UseIPv4\" }\n    }\n  ],\n  \"realityServerName\": \"%s\"%s\n}", sni, extra)
+		return fmt.Sprintf("{\n  \"outbounds\": [\n    {\n      \"tag\": \"direct\",\n      \"protocol\": \"freedom\",\n      \"settings\": { \"domainStrategy\": \"%s\" }\n    }\n  ],\n  \"realityServerName\": \"%s\"%s\n}", ds, sni, extra)
 	}
 	return fmt.Sprintf("{\n  \"tag\": \"fragment\",\n  \"protocol\": \"freedom\",\n  \"settings\": {\n    \"fragment\": {\n      \"packets\": \"%s\",\n      \"length\": \"%s\",\n      \"interval\": \"%s\"\n    }\n  },\n  \"realityServerName\": \"%s\"%s\n}", packets, length, interval, sni, extra)
 }

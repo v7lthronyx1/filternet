@@ -2,14 +2,14 @@
   <img src="docs/images/filternet_logo.svg" alt="FilterNet Logo" width="124" height="124">
 </p>
 
-<h1 align="center">FilterNet v3.1.0 (فیلترنت)</h1>
+<h1 align="center">FilterNet v3.2.0 (فیلترنت)</h1>
 
 <p align="center">
-  <strong>Cross-Platform Desktop Studio (Windows, Linux, macOS) · Multi-Panel Server Auto-Tuner (3x-ui / Marzban / Marzneshin / PasarGuard / Hiddify / VPS SSH) · Subscription &amp; WireGuard Optimizer · Zero-Dependency Go &amp; Python Censorship Forensics</strong>
+  <strong>Cross-Platform Desktop Studio (Windows, Linux, macOS) · Multi-Panel Server Auto-Tuner (3x-ui / Marzban / Marzneshin / PasarGuard / Hiddify / VPS SSH) · Jan 2027 TCP Byte-Quota &amp; ASN-Bound SNI Whitelist Forensics · IPv6 &amp; ICMP+WireGuard Bypass Generator · Zero-Dependency Go &amp; Python</strong>
 </p>
 
 <p align="center">
-  <strong>نسخه ۳.۱.۰ فیلترنت: محیط گرافیکی تازه برای ویندوز، لینوکس و مک با بررسی سایت، تست کانفیگ و پایش خودکار · اعمال خودکار تنظیمات روی پنل‌های سنایی، مرزبان، مرزنشین، پاسارگاد و هیدیفای همراه با Diff، بکاپ و Rollback · بهینه‌ساز سابسکریپشن و ۲۴ پروب زنده DPI</strong>
+  <strong>نسخه ۳.۲.۰ فیلترنت: تشخیص سقف بایت ~۱.۲ تا ۱.۴ کیلوبایت TCP و وایت‌لیست SNI مقید به ASN · تست لینک‌های IPv6 و تشخیص قفل پس از دست‌دادن (`quota_frozen`) · پریست `gfw-tcp-quota-2027` و مولد اسکریپت `ICMP + WireGuard` · رفع سقوط `MSS=48B` در کرنل لینوکس</strong>
 </p>
 
 <p align="center">
@@ -38,7 +38,16 @@
 
 ## English Guide
 
-### What Is New in FilterNet v3.1.0?
+### What Is New in FilterNet v3.2.0?
+
+- **Post-Handshake `~1.2–1.4 KB` TCP Byte-Quota & ASN-Bound SNI Whitelist / ECH Block Detection:** differential probes on identical Cloudflare Anycast IPs (`speed.cloudflare.com`, `cdnjs.cloudflare.com` vs `cloudflare-ech.com`, `workers.dev`, `pages.dev`), `6 KB` vs small TLS upload cliff probing on hosting ASNs, and ASN-mismatch SNI spoofing checks (`POST_HANDSHAKE_TCP_QUOTA`, `ASN_BOUND_SNI_WHITELIST`, `CLOUDFLARE_ECH_BLOCKED`).
+- **Provider Path Early Cutoff, Hosting Greylist & Selective UDP Forensics:** detects mid-stream download cutoffs/slowdowns across 10 CDN/hosting networks, hosting IP greylisting, selective UDP packet loss/flow cutoff, and active VPN/proxy tunnels in path.
+- **IPv6 Share-Link Probing, `quota_frozen` Link Detection & Subscription Promotion:** tests native `[ipv6]:port` links directly, flags servers that complete TLS handshake yet freeze silently after `~1 KB` (`quota_frozen`), promotes `[ipv6-direct]` endpoints, attaches `XHTTP mode=packet-up`, and forces `Mux=OFF` on byte-capped lines.
+- **Linux PLPMTUD `MSS=48B` Kernel Fix & Dual-Stack `::` Auto-Patch:** VPS auto-tuner sets `net.ipv4.tcp_mtu_probing = 0` + `net.ipv4.tcp_base_mss = 1024` (neutralizing existing `/etc/sysctl.d/*.conf` overrides that caused TCP MSS collapse to `48` bytes under DPI blackholes) and enables dual-stack `::` listeners when global IPv6 is present.
+- **`gfw-tcp-quota-2027` Preset & Self-Contained `ICMP + WireGuard` Relay/Exit Generator:** new `filternet-go tune -gen-icmp-tunnel <dir> -relay-ip <IR_IP> -exit-ip <EXIT_IP>` (and Studio `/api/vps/icmp-tunnel`) producing zero-dependency `exit-icmp-wg.sh` and `relay-icmp-wg.sh` (`udp2raw --raw-mode icmp` + kernel `wg0` `MTU 1320` + X25519 keys + 60s self-heal timer).
+- **Subcommand Go CLI (`filternet-go`):** `scan`, `sites`, `links`, `history`, `monitor`, `tune`, `diff`, `gui`, `update`, `version` with hidden terminal secret prompts and prebuilt `filternet-go-*` binaries alongside `filternet-desktop-*`.
+
+### Earlier in v3.1.0
 
 - **Redesigned Desktop Studio:** the scan result is drawn as a 24-strand cable from your device to the global internet. Each strand is one DPI probe, cut at the filter (`RST` or no answer) or passing it. Teal is always the domestic network and violet the international one.
 - **Site check:** enter up to 20 domains and see the step that fails (DNS, connect, TLS or response), so filtering, a site that refuses your country, and forged DNS are told apart.
@@ -69,7 +78,7 @@
 
 ---
 
-### Desktop Studio v3.1.0 Visual Tour
+### Desktop Studio v3.2.0 Visual Tour
 
 | Status, dark theme (Persian RTL) | Status, light theme (English LTR) |
 | :---: | :---: |
@@ -178,15 +187,19 @@ On the **History** page, tick two scans and press **Compare**. Import older JSON
 ```bash
 filternet-desktop -addr 127.0.0.1:18780 -lang fa -load-report report.json
 filternet-go gui -lang en
-filternet-go -region ir -i eth0 -redact -lang fa -json report.json -o report.html
-filternet-go diff old.json new.json
+filternet-go scan -region ir -i eth0 -redact -lang fa -json report.json -o report.html
+filternet-go sites instagram.com github.com -lang fa
+filternet-go links sub.txt -ok -o working.txt
+filternet-go history list
+filternet-go monitor -every 30 -lang fa
 filternet-go diff old.json new.json -json -lang fa
-filternet-go tune -from-report report.json -panel 3x-ui -url https://panel.example.com:2053 -user admin -pass secret
-filternet-go tune -from-report report.json -panel 3x-ui -url https://panel.example.com:2053 -user admin -pass secret -apply
-filternet-go tune -from-report report.json -panel marzban -url https://panel.example.com -user admin -pass secret -apply
-filternet-go tune -from-report report.json -panel marzneshin -url https://panel.example.com -user admin -pass secret -backend xray -apply
-filternet-go tune -from-report report.json -panel hiddify -url https://panel.example.com/secret -token API_KEY
-filternet-go tune -from-report report.json -rollback ~/.config/filternet/backups/BACKUP.json -user admin -pass secret
+filternet-go tune -preset gfw-tcp-quota-2027
+filternet-go tune -gen-icmp-tunnel ./icmp-wg -relay-ip 203.0.113.10 -exit-ip 198.51.100.20
+filternet-go tune -from-report report.json -panel 3x-ui -url https://panel.example.com:2053 -user admin -apply
+filternet-go tune -from-report report.json -panel marzban -url https://panel.example.com -user admin -apply
+filternet-go tune -from-report report.json -panel marzneshin -url https://panel.example.com -user admin -backend xray -apply
+filternet-go tune -from-report report.json -panel hiddify -url https://panel.example.com/secret -ask-token
+filternet-go tune -from-report report.json -rollback ~/.config/filternet/backups/BACKUP.json -user admin
 filternet-go tune -from-report report.json -gen-vps-script filternet-vps-tune.sh
 filternet-go tune -from-report report.json -ssh root@203.0.113.10 -ssh-key ~/.ssh/id_ed25519 -apply
 filternet-go tune -from-report report.json -rewrite-sub links.txt -out tuned.txt
@@ -194,14 +207,14 @@ filternet-go tune -from-report report.json -rewrite-sub links.txt -out tuned.txt
 
 **Python Suite & One-Command VPS Deploy:**
 ```bash
-filternet                                                                # Interactive bilingual wizard (--lang fa for Persian)
-filternet gui --lang fa                                                  # Launch Desktop Studio GUI from Python CLI
-filternet probe -i eth0 --redact                                         # Live 3-way check, DNS, DoQ/QUIC, DPI, Fastly full GET & cloud test
-sudo filternet hosts-pin apply                                           # Pin Fastly POPs verified on full download (fixes 5.5 KB & ~41 KB stalls)
-filternet wg-prepare raw.conf -o clean.conf                              # Optimize WireGuard .conf (MTU 1280, Keepalive 25, DoH Endpoint)
-filternet dns-config --target apple -o bare-ip-doh.mobileconfig          # Generate iOS/macOS bare-IP DoH profile (or android / chrome / systemd)
-filternet gen --ip 203.0.113.10 --protocols all --count 5 --qr -o ./out  # Generate 11-protocol bundles for 5 users + Fragment + QR
-sudo filternet server add-user --users ali,sara                          # Add users to an existing FilterNet VPS deployment
+filternet
+filternet gui --lang fa
+filternet probe -i eth0 --redact
+sudo filternet hosts-pin apply
+filternet wg-prepare raw.conf -o clean.conf
+filternet dns-config --target apple -o bare-ip-doh.mobileconfig
+filternet gen --ip 203.0.113.10 --protocols all --count 5 --qr -o ./out
+sudo filternet server add-user --users ali,sara
 ```
 
 **One-Command Adaptive Iran VPS Deploy (Ubuntu / Debian / RHEL / Alpine):**
@@ -246,7 +259,16 @@ curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/scripts/
 
 ## راهنمای کامل فارسی
 
-### تازه‌های نسخه ۳.۱.۰
+### تازه‌های نسخه ۳.۲.۰
+
+- **تشخیص سقف بایت ~۱.۲ تا ۱.۴ کیلوبایت TCP و وایت‌لیست SNI مقید به ASN:** مقایسه مستقیم روی آی‌پی یکسان Anycast کلودفلر (`speed.cloudflare.com` و `cdnjs.cloudflare.com` در برابر `cloudflare-ech.com`، `workers.dev` و `pages.dev`)، تست سقف آپلود `6 KB` روی هاستینگ و تست جعل SNI روی ASN نامرتبط (`POST_HANDSHAKE_TCP_QUOTA`، `ASN_BOUND_SNI_WHITELIST` و `CLOUDFLARE_ECH_BLOCKED`).
+- **تحلیل قطع زودهنگام مسیر، لیست خاکستری هاستینگ و افت انتخابی UDP:** بررسی قطع/کندی میانه دانلود روی ۱۰ شبکه CDN و هاستینگ، شناسایی تانل/VPN فعال در مسیر و افت انتخابی UDP.
+- **تست لینک‌های IPv6، تشخیص `quota_frozen` و اولویت‌دهی سابسکریپشن:** بررسی مستقیم آدرس‌های `[ipv6]:port`، شناسایی سرورهایی که دست می‌دهند ولی بعد از ~۱ کیلوبایت قفل می‌شوند (`quota_frozen`)، اولویت‌دهی `[ipv6-direct]`، افزودن `XHTTP mode=packet-up` و خاموش کردن اجباری `Mux`.
+- **رفع باگ کرنل `MSS=48B` و شنود دوپشته `::`:** اسکریپت بهینه‌سازی VPS مقدار `net.ipv4.tcp_mtu_probing = 0` و `net.ipv4.tcp_base_mss = 1024` را اعمال می‌کند (و فایل‌های قبلی `/etc/sysctl.d/*.conf` را اصلاح می‌کند) و در سرورهای دارای IPv6 شنود دوپشته `::` را فعال می‌کند.
+- **پریست `gfw-tcp-quota-2027` و مولد اسکریپت `ICMP + WireGuard`:** دستور `filternet-go tune -gen-icmp-tunnel <dir> -relay-ip <IR_IP> -exit-ip <EXIT_IP>` (و API استودیو `/api/vps/icmp-tunnel`) اسکریپت‌های آماده `exit-icmp-wg.sh` و `relay-icmp-wg.sh` را با کلید X25519، `udp2raw --raw-mode icmp`، `wg0 MTU 1320` و تایمر خودترمیم ۶۰ ثانیه‌ای می‌سازد.
+- **رابط زیرفرمانی `filternet-go`:** زیرفرمان‌های `scan`، `sites`، `links`، `history`، `monitor`، `tune`، `diff`، `gui`، `update` و `version` همراه با ورود امن رمز و باینری‌های آماده `filternet-go-*`.
+
+### قابلیت‌های نسخه ۳.۱.۰
 
 - **طراحی تازه:** نتیجه اسکن به شکل کابلی ۲۴ رشته‌ای دیده می‌شود که هر رشته‌اش یک روش اتصال است و پشت فیلتر قطع می‌شود یا از آن رد می‌شود.
 - **بررسی سایت:** معلوم می‌کند سایت فیلتر است، خودش راه نمی‌دهد، یا فقط DNS دستکاری شده است.
@@ -266,7 +288,7 @@ curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/scripts/
 ۳. **بهینه‌ساز سابسکریپشن، لینک و WireGuard بدون نیاز به دسترسی سرور:**
    پشتیبانی از `vless://`، `vmess://`، `trojan://`، `hy2://`، `tuic://`، `ss://`، سابسکریپشن Base64 یا URL، فایل WireGuard `.conf` و JSON خام Xray/Sing-box با خروجی **Links / Config**، **Base64 Sub**، **Hiddify / Sing-box JSON** و **Xray Client JSON**.
 
-### تصاویر واقعی محیط گرافیکی FilterNet Studio v3.1.0
+### تصاویر واقعی محیط گرافیکی FilterNet Studio v3.2.0
 
 | وضعیت، پوسته تیره فارسی | وضعیت، پوسته روشن انگلیسی |
 | :---: | :---: |
@@ -317,7 +339,7 @@ curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/scripts/
 
 ## Docs & Companion Forensics
 
-- **[Desktop Studio v3.1.0 & Panel Auto-Tuner Complete Manual (EN / FA)](docs/DESKTOP_STUDIO_GUIDE.md)**
+- **[Desktop Studio v3.2.0 & Panel Auto-Tuner Complete Manual (EN / FA)](docs/DESKTOP_STUDIO_GUIDE.md)**
 - [Hiddify / Go Core Integration Guide (`pkg/filternet` & `RunToHTML`)](docs/HIDDIFY_INTEGRATION.md)
 - [Beginner Guide — No Tech Skills Needed (EN)](docs/BEGINNERS_GUIDE_EN.md) · [راهنمای ساده فارسی (FA)](docs/BEGINNERS_GUIDE_FA.md)
 - [Cross-Platform Setup Guide (Windows, macOS, Linux, Android/Termux)](docs/CROSS_PLATFORM_GUIDE.md)

@@ -4,7 +4,7 @@
 
 If you have ever stared at your screen wondering why Google loads fine while your VPN spins forever, downloads freeze halfway, or your phone shows full signal bars yet everything foreign times out — this guide is for you.
 
-You do **not** need networking experience to use **FilterNet v3.1.0**. Launch the visual **Desktop Studio (`FilterNet Studio`)** on **Windows**, **macOS**, and **Linux** (zero terminal needed), or run the interactive bilingual CLI on any platform including Android (`Termux`). Every change is backed up and reversible with one click.
+You do **not** need networking experience to use **FilterNet v3.2.0**. Launch the visual **Desktop Studio (`FilterNet Studio`)** on **Windows**, **macOS**, and **Linux** (zero terminal needed), or run the interactive bilingual CLI on any platform including Android (`Termux`). Every change is backed up and reversible with one click.
 
 ---
 

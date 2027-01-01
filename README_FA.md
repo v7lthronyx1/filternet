@@ -2,10 +2,10 @@
   <img src="docs/images/filternet_logo.svg" alt="FilterNet Logo" width="124" height="124">
 </p>
 
-<h1 align="center">FilterNet v3.1.0 (فیلترنت)</h1>
+<h1 align="center">FilterNet v3.2.0 (فیلترنت)</h1>
 
 <p align="center">
-  <strong>محیط گرافیکی دسکتاپ برای ویندوز، لینوکس و مک با بررسی سایت، تست کانفیگ و پایش خودکار · اعمال خودکار تنظیمات روی پنل‌های سنایی (3x-ui)، مرزبان، مرزنشین، پاسارگاد، هیدیفای پنل و SSH سرور · بهینه‌ساز سابسکریپشن و ۲۴ پروب زنده DPI — ساخته‌شده توسط Aiden Azad (<a href="https://github.com/v7lthronyx1">V7lthronyx</a>)</strong>
+  <strong>محیط گرافیکی دسکتاپ برای ویندوز، لینوکس و مک · تشخیص سقف بایت ~۱.۲ تا ۱.۴ کیلوبایت TCP و وایت‌لیست SNI مقید به ASN · تست لینک‌های IPv6 و `quota_frozen` · پریست `gfw-tcp-quota-2027` و مولد اسکریپت `ICMP + WireGuard` · رفع سقوط `MSS=48B` در کرنل لینوکس — ساخته‌شده توسط Aiden Azad (<a href="https://github.com/v7lthronyx1">V7lthronyx</a>)</strong>
 </p>
 
 <p align="center">
@@ -24,7 +24,16 @@
 
 ---
 
-## تازه‌های نسخه ۳.۱.۰
+## تازه‌های نسخه ۳.۲.۰
+
+- **تشخیص سقف بایت ~۱.۲ تا ۱.۴ کیلوبایت TCP و وایت‌لیست SNI مقید به ASN:** مقایسه مستقیم روی آی‌پی یکسان Anycast کلودفلر (`speed.cloudflare.com` و `cdnjs.cloudflare.com` در برابر `cloudflare-ech.com`، `workers.dev` و `pages.dev`)، تست سقف آپلود `6 KB` روی هاستینگ و تست جعل SNI روی ASN نامرتبط (`POST_HANDSHAKE_TCP_QUOTA`، `ASN_BOUND_SNI_WHITELIST` و `CLOUDFLARE_ECH_BLOCKED`).
+- **تحلیل قطع زودهنگام مسیر، لیست خاکستری هاستینگ و افت انتخابی UDP:** بررسی قطع/کندی میانه دانلود روی ۱۰ شبکه CDN و هاستینگ، شناسایی تانل/VPN فعال در مسیر و افت انتخابی UDP.
+- **تست لینک‌های IPv6، تشخیص `quota_frozen` و اولویت‌دهی سابسکریپشن:** بررسی مستقیم آدرس‌های `[ipv6]:port`، شناسایی سرورهایی که دست می‌دهند ولی بعد از ~۱ کیلوبایت قفل می‌شوند (`quota_frozen`)، اولویت‌دهی `[ipv6-direct]`، افزودن `XHTTP mode=packet-up` و خاموش کردن اجباری `Mux`.
+- **رفع باگ کرنل `MSS=48B` و شنود دوپشته `::`:** اسکریپت بهینه‌سازی VPS مقدار `net.ipv4.tcp_mtu_probing = 0` و `net.ipv4.tcp_base_mss = 1024` را اعمال می‌کند (و فایل‌های قبلی `/etc/sysctl.d/*.conf` را اصلاح می‌کند) و در سرورهای دارای IPv6 شنود دوپشته `::` را فعال می‌کند.
+- **پریست `gfw-tcp-quota-2027` و مولد اسکریپت `ICMP + WireGuard`:** دستور `filternet-go tune -gen-icmp-tunnel <dir> -relay-ip <IR_IP> -exit-ip <EXIT_IP>` (و API استودیو `/api/vps/icmp-tunnel`) اسکریپت‌های آماده `exit-icmp-wg.sh` و `relay-icmp-wg.sh` را با کلید X25519، `udp2raw --raw-mode icmp`، `wg0 MTU 1320` و تایمر خودترمیم ۶۰ ثانیه‌ای می‌سازد.
+- **رابط زیرفرمانی `filternet-go`:** زیرفرمان‌های `scan`، `sites`، `links`، `history`، `monitor`، `tune`، `diff`، `gui`، `update` و `version` همراه با ورود امن رمز و باینری‌های آماده `filternet-go-*`.
+
+## قابلیت‌های نسخه ۳.۱.۰
 
 - **طراحی تازه محیط دسکتاپ:** نتیجه اسکن به شکل کابلی ۲۴ رشته‌ای از دستگاه تو تا اینترنت جهانی کشیده می‌شود. هر رشته یک روش اتصال است که پشت فیلتر قطع می‌شود یا از آن رد می‌شود. فیروزه‌ای همیشه شبکه داخلی و بنفش همیشه بین‌الملل است.
 - **بررسی سایت:** تا ۲۰ دامنه وارد کن و ببین کدام مرحله خراب است (DNS، اتصال، رمزنگاری یا پاسخ سایت). این‌طور معلوم می‌شود سایت فیلتر است، خودش به ایران سرویس نمی‌دهد، یا فقط DNS دستکاری شده است.
@@ -50,7 +59,7 @@
 
 ---
 
-## تصاویر محیط گرافیکی نسخه دسکتاپ (نسخه ۳.۱.۰)
+## تصاویر محیط گرافیکی نسخه دسکتاپ (نسخه ۳.۲.۰)
 
 | وضعیت، پوسته تیره فارسی | وضعیت، پوسته روشن انگلیسی |
 | :---: | :---: |
@@ -142,19 +151,24 @@ bash scripts/build-desktop.sh dist
 
 ---
 
-## جدول کامل دستورات خط فرمان (`v3.0.0`)
+## جدول کامل دستورات خط فرمان (`v3.2.0`)
 
 ```bash
 filternet-desktop -addr 127.0.0.1:18780 -lang fa -load-report report.json
 filternet-go gui -lang fa
-filternet-go -region ir -i eth0 -redact -lang fa -json report.json -o report.html
+filternet-go scan -region ir -i eth0 -redact -lang fa -json report.json -o report.html
+filternet-go sites instagram.com github.com -lang fa
+filternet-go links sub.txt -ok -o working.txt
+filternet-go history list
+filternet-go monitor -every 30 -lang fa
 filternet-go diff old.json new.json -lang fa
-filternet-go tune -from-report report.json -panel 3x-ui -url https://panel.example.com:2053 -user admin -pass secret
-filternet-go tune -from-report report.json -panel 3x-ui -url https://panel.example.com:2053 -user admin -pass secret -apply
-filternet-go tune -from-report report.json -panel marzban -url https://panel.example.com -user admin -pass secret -apply
-filternet-go tune -from-report report.json -panel marzneshin -url https://panel.example.com -user admin -pass secret -backend xray -apply
-filternet-go tune -from-report report.json -panel hiddify -url https://panel.example.com/secret -token API_KEY
-filternet-go tune -from-report report.json -rollback ~/.config/filternet/backups/BACKUP.json -user admin -pass secret
+filternet-go tune -preset gfw-tcp-quota-2027
+filternet-go tune -gen-icmp-tunnel ./icmp-wg -relay-ip 203.0.113.10 -exit-ip 198.51.100.20
+filternet-go tune -from-report report.json -panel 3x-ui -url https://panel.example.com:2053 -user admin -apply
+filternet-go tune -from-report report.json -panel marzban -url https://panel.example.com -user admin -apply
+filternet-go tune -from-report report.json -panel marzneshin -url https://panel.example.com -user admin -backend xray -apply
+filternet-go tune -from-report report.json -panel hiddify -url https://panel.example.com/secret -ask-token
+filternet-go tune -from-report report.json -rollback ~/.config/filternet/backups/BACKUP.json -user admin
 filternet-go tune -from-report report.json -gen-vps-script filternet-vps-tune.sh
 filternet-go tune -from-report report.json -ssh root@203.0.113.10 -ssh-key ~/.ssh/id_ed25519 -apply
 filternet-go tune -from-report report.json -rewrite-sub links.txt -out tuned.txt
@@ -162,15 +176,15 @@ filternet-go tune -from-report report.json -rewrite-sub links.txt -out tuned.txt
 
 **دستورات پایتون و استقرار تک‌دستوری VPS:**
 ```bash
-filternet                                                                # باز کردن منوی تعاملی فارسی/انگلیسی
-filternet gui --lang fa                                                  # اجرای محیط دسکتاپ از طریق CLI پایتون
-filternet probe -i eth0 --redact                                         # تست کامل سه‌لایه، DNS، DoQ/QUIC، DPI، Fastly و کلودها
-sudo filternet hosts-pin apply                                           # پین کردن نود سالم Fastly و رفع قفل 5.5 KB و 41 KB
-filternet wg-prepare raw.conf -o clean.conf                              # بهینه‌سازی WireGuard (MTU 1280 و Keepalive 25)
-filternet dns-config --target android                                    # تنظیم DoH خالص برای اندروید / apple / chrome / systemd
-filternet gen --ip 203.0.113.10 --protocols all --count 3 --qr -o ./out  # تولید ۱۱ پروتکل با Xray Fragment و QR برای ۳ کاربر
-sudo filternet server add-user --users sara,reza                         # اضافه کردن کاربر جدید به سرور مستقرشده
-sudo filternet server list                                               # مشاهده لیست کاربران و وضعیت سرویس‌ها
+filternet
+filternet gui --lang fa
+filternet probe -i eth0 --redact
+sudo filternet hosts-pin apply
+filternet wg-prepare raw.conf -o clean.conf
+filternet dns-config --target android
+filternet gen --ip 203.0.113.10 --protocols all --count 3 --qr -o ./out
+sudo filternet server add-user --users sara,reza
+sudo filternet server list
 curl -fsSL https://raw.githubusercontent.com/v7lthronyx1/filternet/main/scripts/vps-setup.sh | sudo bash -s -- --count 5 --qr
 ```
 

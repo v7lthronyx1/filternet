@@ -2,7 +2,7 @@
   <img src="images/filternet_logo.svg" alt="FilterNet Logo" width="96" height="96">
 </p>
 
-<h1 align="center">FilterNet Desktop Studio v3.1.0 — Complete Guide (EN / FA)</h1>
+<h1 align="center">FilterNet Desktop Studio v3.2.0 — Complete Guide (EN / FA)</h1>
 
 > **[English Manual](#english-manual)** · **[راهنمای کامل فارسی](#persian-manual)** · **[Main README](../README.md)** · **[Hiddify / Go Core API](HIDDIFY_INTEGRATION.md)**
 

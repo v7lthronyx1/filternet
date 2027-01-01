@@ -1,6 +1,6 @@
 # Cross-Platform Setup Guide (Windows, macOS, Linux, Android / Termux)
 
-**FilterNet v3.1.0** ships in two zero-dependency editions:
+**FilterNet v3.2.0** ships in two zero-dependency editions:
 1. **Desktop Studio GUI & Go Engine (`filternet-desktop`, `filternet-go`):** Pure Go `1.22+` (`CGO_ENABLED=0`, zero external modules) with prebuilt binaries for Windows, Linux, and macOS (`amd64` & `arm64`) — see **[DESKTOP_STUDIO_GUIDE.md](DESKTOP_STUDIO_GUIDE.md)**.
 2. **Python CLI Suite (`filternet`):** Pure Python 3.9+ standard library (`dependencies = []`) for diagnostics, Curve25519 keys, terminal QR codes, adaptive VPS audits, and multi-protocol config generation.
 

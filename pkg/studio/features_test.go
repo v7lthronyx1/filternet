@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/v7lthronyx1/filternet/pkg/filternet"
+	"github.com/v7lthronyx1/filternet/pkg/history"
 )
 
 type testStudio struct {
@@ -107,11 +108,11 @@ func TestSettingsSurviveARestart(t *testing.T) {
 func TestPathInside(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "reports")
-	if _, err := pathInside(dir, filepath.Join(dir, "a.json")); err != nil {
+	if _, err := history.PathInside(dir, filepath.Join(dir, "a.json")); err != nil {
 		t.Errorf("own file refused: %v", err)
 	}
 	for _, p := range []string{"", dir, filepath.Join(root, "reports-old", "a.json"), dir + "/../a.json", "/etc/passwd"} {
-		if got, err := pathInside(dir, p); err == nil {
+		if got, err := history.PathInside(dir, p); err == nil {
 			t.Errorf("pathInside accepted %q as %q", p, got)
 		}
 	}
@@ -122,7 +123,7 @@ func TestHistoryImportCompareDelete(t *testing.T) {
 	var res struct {
 		OK      bool
 		Error   string
-		History []ReportHistoryItem
+		History []history.Item
 	}
 	s.call("/api/report/import", map[string]any{"report_text": sampleReport("FN-1", "2026-12-01T10:00:00Z", true)}, &res)
 	s.call("/api/report/import", map[string]any{"report_text": sampleReport("FN-2", "2026-12-02T10:00:00Z", false)}, &res)
@@ -136,8 +137,8 @@ func TestHistoryImportCompareDelete(t *testing.T) {
 
 	var df struct {
 		Diff filternet.ReportDiff
-		Old  ReportHistoryItem
-		New  ReportHistoryItem
+		Old  history.Item
+		New  history.Item
 	}
 	if code := s.call("/api/diff", map[string]any{"old_path": res.History[1].Path, "new_path": res.History[0].Path}, &df); code != http.StatusOK || df.Old.ID != "FN-1" || df.New.ID != "FN-2" {
 		t.Fatalf("diff by path: status %d, %+v", code, df)
@@ -175,7 +176,7 @@ func TestNotableChange(t *testing.T) {
 		{"new fingerprint", with(func(d *filternet.ReportDiff) { d.AddedFingerprints = []string{"X"} }), true},
 	}
 	for _, c := range cases {
-		if got := notableChange(c.diff); got != c.want {
+		if got := history.Notable(c.diff); got != c.want {
 			t.Errorf("%s: got %v", c.name, got)
 		}
 	}

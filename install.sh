@@ -5,7 +5,7 @@ REPO_ZIP="https://github.com/v7lthronyx1/filternet/archive/refs/heads/main.zip"
 VENV_DIR="${HOME}/.local/share/filternet/venv"
 BIN_DIR="${HOME}/.local/bin"
 
-printf "\n  FilterNet v3.1.0 — V7lthronyx Cross-Platform Installer\n\n"
+printf "\n  FilterNet v3.2.0 — V7lthronyx Cross-Platform Installer\n\n"
 
 IS_TERMUX=0
 if [ -n "${PREFIX:-}" ] && [[ "${PREFIX}" == *"com.termux"* ]]; then

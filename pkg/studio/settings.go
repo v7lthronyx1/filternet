@@ -9,10 +9,11 @@ import (
 )
 
 type Settings struct {
-	Lang     string       `json:"lang,omitempty"`
-	Theme    string       `json:"theme,omitempty"`
-	Scan     ScanSettings `json:"scan"`
-	Interval int          `json:"monitor_interval_min,omitempty"`
+	Lang          string       `json:"lang,omitempty"`
+	Theme         string       `json:"theme,omitempty"`
+	Scan          ScanSettings `json:"scan"`
+	Interval      int          `json:"monitor_interval_min,omitempty"`
+	NoUpdateCheck bool         `json:"no_update_check,omitempty"`
 }
 
 type ScanSettings struct {

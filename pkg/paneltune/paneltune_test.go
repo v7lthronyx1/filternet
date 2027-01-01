@@ -284,6 +284,9 @@ func TestHiddifyAdapterAndSubOptimizerAndVPSScript(t *testing.T) {
 			t.Fatalf("generated VPS script line %d starts with comment marker: %s", i+1, lines[i])
 		}
 	}
+	if !strings.Contains(script, "net.ipv4.tcp_mtu_probing = 0") || strings.Contains(script, "net.ipv4.tcp_mtu_probing = 1") {
+		t.Fatalf("expected tcp_mtu_probing = 0 without tcp_mtu_probing = 1 in VPS script")
+	}
 	if !strings.Contains(script, "/etc/sing-box/config.json") || !strings.Contains(script, "/etc/x-ui/x-ui.db") || !strings.Contains(script, "146.75.118.132") || !strings.Contains(script, "filternet-fastly-pin.invalid") {
 		t.Fatalf("generated VPS script missing expected panel/fastly hooks")
 	}
@@ -292,6 +295,79 @@ func TestHiddifyAdapterAndSubOptimizerAndVPSScript(t *testing.T) {
 		cmd.Stdin = strings.NewReader(script)
 		if out, bErr := cmd.CombinedOutput(); bErr != nil {
 			t.Fatalf("generated VPS script failed bash -n: %v\n%s", bErr, string(out))
+		}
+	}
+}
+
+func TestGFWQuota2027PresetAndICMPTunnelScriptsAndIPv6Optimize(t *testing.T) {
+	qPlan := PresetTunePlan("gfw-tcp-quota-2027")
+	if qPlan.EnableMux || !qPlan.PreferIPv6Direct || !qPlan.DisableMTUProbing || qPlan.ClampMTU != 1320 || qPlan.RelayCarrierMode != "icmp-wireguard" {
+		t.Fatalf("unexpected gfw-tcp-quota-2027 preset: %+v", qPlan)
+	}
+
+	derived := DeriveTunePlan(&filternet.Report{
+		ReportID: "FN-QUOTA-2027",
+		Summary: filternet.DiagnosisSummary{
+			RootCauseVerdict:           "ISP_CORE_FILTERING_CONFIRMED",
+			AccessBackboneDegraded:     true,
+			PostHandshakeQuotaDetected: true,
+			ASNBoundSNIWhitelist:       true,
+			ECHOuterSNIBlocked:         true,
+		},
+	})
+	if derived.EnableMux || !derived.PreferIPv6Direct || !derived.DisableMTUProbing || derived.ClampMTU != 1320 || derived.RelayCarrierMode != "icmp-wireguard" {
+		t.Fatalf("DeriveTunePlan did not apply quota-2027 bypasses: %+v", derived)
+	}
+	if !strings.Contains(strings.Join(derived.BlockedRealitySNIs, ","), "cloudflare-ech.com") {
+		t.Fatalf("expected cloudflare-ech.com in BlockedRealitySNIs: %v", derived.BlockedRealitySNIs)
+	}
+
+	raw := "vless://11111111-1111-1111-1111-111111111111@198.51.100.10:443?security=reality&sni=cloudflare-ech.com&type=xhttp#v4\n" +
+		"vless://11111111-1111-1111-1111-111111111111@[2001:db8::1]:443?security=reality&sni=www.microsoft.com&type=xhttp#v6\n"
+	bundle, err := OptimizeSubscriptionOrConfig(context.Background(), raw, qPlan, false)
+	if err != nil {
+		t.Fatalf("OptimizeSubscriptionOrConfig failed: %v", err)
+	}
+	if !strings.Contains(bundle.OptimizedLinks[0], "2001:db8::1") || !strings.Contains(bundle.OptimizedLinks[0], "ipv6-direct") {
+		t.Fatalf("expected IPv6 endpoint promoted first: %v", bundle.OptimizedLinks)
+	}
+	if !strings.Contains(bundle.OptimizedLinks[0], "mode=packet-up") {
+		t.Fatalf("expected xhttp mode=packet-up attached: %s", bundle.OptimizedLinks[0])
+	}
+	if strings.Contains(bundle.HiddifySingBox, `"multiplex"`) {
+		t.Fatalf("sing-box multiplex must stay disabled under quota-2027:\n%s", bundle.HiddifySingBox)
+	}
+	if !strings.Contains(bundle.XrayClientJSON, `"UseIP"`) {
+		t.Fatalf("expected UseIP strategy in xray client overlay:\n%s", bundle.XrayClientJSON)
+	}
+
+	icmpBundle, err := BuildICMPTunnelScripts(ICMPTunnelConfig{
+		RelayPublicIP: "203.0.113.10",
+		ExitPublicIP:  "198.51.100.20",
+	})
+	if err != nil {
+		t.Fatalf("BuildICMPTunnelScripts failed: %v", err)
+	}
+	if icmpBundle.Config.RelayPrivateKey == "" || icmpBundle.Config.ExitPublicKey == "" || icmpBundle.Config.SharedPassword == "" {
+		t.Fatalf("missing generated credentials in ICMP bundle")
+	}
+	for label, scr := range map[string]string{"exit": icmpBundle.ExitScript, "relay": icmpBundle.RelayScript} {
+		lines := strings.Split(scr, "\n")
+		if len(lines) == 0 || lines[0] != "#!/usr/bin/env bash" {
+			t.Fatalf("%s script missing bash shebang", label)
+		}
+		for i := 1; i < len(lines); i++ {
+			trim := strings.TrimSpace(lines[i])
+			if strings.HasPrefix(trim, "#") && trim != "#!/usr/bin/env bash" {
+				t.Fatalf("%s script line %d contains comment: %s", label, i+1, lines[i])
+			}
+		}
+		if bashBin, err := exec.LookPath("bash"); err == nil {
+			cmd := exec.Command(bashBin, "-n")
+			cmd.Stdin = strings.NewReader(scr)
+			if out, bErr := cmd.CombinedOutput(); bErr != nil {
+				t.Fatalf("%s script failed bash -n: %v\n%s", label, bErr, string(out))
+			}
 		}
 	}
 }

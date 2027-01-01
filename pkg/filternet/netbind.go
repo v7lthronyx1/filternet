@@ -114,35 +114,47 @@ func (pn *ProbeNet) controlFunc(bindDevice bool) func(network, address string, c
 }
 
 func (pn *ProbeNet) DialTCP(ctx context.Context, ip string, port int, timeout time.Duration, bindLocal bool) (net.Conn, float64, error) {
+	network := "tcp4"
+	isV6 := false
+	if parsed := net.ParseIP(ip); parsed != nil && parsed.To4() == nil {
+		network = "tcp6"
+		isV6 = true
+	}
 	addr := net.JoinHostPort(ip, strconv.Itoa(port))
 	dctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	t0 := time.Now()
 	if pn.CustomDialContext != nil {
-		c, err := pn.CustomDialContext(dctx, "tcp4", addr)
+		c, err := pn.CustomDialContext(dctx, network, addr)
 		return c, round2(float64(time.Since(t0).Microseconds()) / 1000.0), err
 	}
 	d := &net.Dialer{
 		Timeout: timeout,
 	}
 	if bindLocal {
-		if pn.SourceIP != nil {
+		if pn.SourceIP != nil && ((isV6 && pn.SourceIP.To4() == nil) || (!isV6 && pn.SourceIP.To4() != nil)) {
 			d.LocalAddr = &net.TCPAddr{IP: pn.SourceIP}
 		}
 		d.Control = pn.controlFunc(true)
 	} else if pn.SocketProtector != nil {
 		d.Control = pn.controlFunc(false)
 	}
-	c, err := d.DialContext(dctx, "tcp4", addr)
+	c, err := d.DialContext(dctx, network, addr)
 	return c, round2(float64(time.Since(t0).Microseconds()) / 1000.0), err
 }
 
 func (pn *ProbeNet) DialUDP(ctx context.Context, ip string, port int, timeout time.Duration, bindLocal bool) (net.Conn, error) {
+	network := "udp4"
+	isV6 := false
+	if parsed := net.ParseIP(ip); parsed != nil && parsed.To4() == nil {
+		network = "udp6"
+		isV6 = true
+	}
 	addr := net.JoinHostPort(ip, strconv.Itoa(port))
 	dctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if pn.CustomDialContext != nil {
-		c, err := pn.CustomDialContext(dctx, "udp4", addr)
+		c, err := pn.CustomDialContext(dctx, network, addr)
 		if err == nil {
 			_ = c.SetDeadline(time.Now().Add(timeout))
 		}
@@ -152,14 +164,14 @@ func (pn *ProbeNet) DialUDP(ctx context.Context, ip string, port int, timeout ti
 		Timeout: timeout,
 	}
 	if bindLocal {
-		if pn.SourceIP != nil {
+		if pn.SourceIP != nil && ((isV6 && pn.SourceIP.To4() == nil) || (!isV6 && pn.SourceIP.To4() != nil)) {
 			d.LocalAddr = &net.UDPAddr{IP: pn.SourceIP}
 		}
 		d.Control = pn.controlFunc(true)
 	} else if pn.SocketProtector != nil {
 		d.Control = pn.controlFunc(false)
 	}
-	c, err := d.DialContext(dctx, "udp4", addr)
+	c, err := d.DialContext(dctx, network, addr)
 	if err == nil {
 		_ = c.SetDeadline(time.Now().Add(timeout))
 	}

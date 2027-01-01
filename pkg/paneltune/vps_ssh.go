@@ -68,11 +68,26 @@ if not names:
     names = [sni]
 primary = plan.get("primary_doh") or ""
 
+def has_global_ipv6():
+    if not os.path.isfile("/proc/net/if_inet6"):
+        return False
+    with open("/proc/net/if_inet6", "r", encoding="utf-8") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) >= 4 and parts[3] == "00":
+                return True
+    return False
+
+ipv6_ready = bool(plan.get("prefer_ipv6_direct")) and has_global_ipv6()
+
 def patch_xray_obj(cfg):
     changed = False
     first_rebound = False
     for inb in cfg.get("inbounds") or []:
         if str(inb.get("protocol", "")).lower() == "vless":
+            if ipv6_ready and inb.get("listen") in (None, "", "0.0.0.0"):
+                inb["listen"] = "::"
+                changed = True
             ss = inb.get("streamSettings") or {}
             if str(ss.get("security", "")).lower() == "reality":
                 rs = ss.setdefault("realitySettings", {})
@@ -148,6 +163,9 @@ if os.path.isfile(sb_path):
         sb = json.load(f)
     sb_changed = False
     for inb in sb.get("inbounds") or []:
+        if ipv6_ready and inb.get("listen") in (None, "", "0.0.0.0"):
+            inb["listen"] = "::"
+            sb_changed = True
         tlso = inb.get("tls") or {}
         real = tlso.get("reality") or {}
         if real.get("enabled"):
@@ -170,6 +188,11 @@ if os.path.isfile(sb_path):
                 "padding": True,
             }
             sb_changed = True
+        elif ob.get("type") in ("vless", "trojan", "vmess") and not plan.get("enable_mux") and plan.get("relay_carrier_mode") == "icmp-wireguard":
+            mp = ob.get("multiplex")
+            if isinstance(mp, dict) and mp.get("enabled"):
+                mp["enabled"] = False
+                sb_changed = True
     if primary:
         dns = sb.setdefault("dns", {})
         servers = [{"tag": "filternet-doh-primary", "address": primary}]
@@ -228,14 +251,19 @@ if os.path.isfile(xui_db):
 		`mkdir -p "$FN_BACKUP_DIR"`,
 		`echo "FilterNet Backup Dir: $FN_BACKUP_DIR"`,
 		`if [ "$FN_APPLY_SYSCTL" = "1" ]; then`,
+		`  sed -i 's/^[[:space:]]*net\.ipv4\.tcp_mtu_probing[[:space:]]*=[[:space:]]*1/net.ipv4.tcp_mtu_probing = 0/g' /etc/sysctl.d/*.conf 2>/dev/null || true`,
 		`  cat <<'SYSCTL' > /etc/sysctl.d/99-filternet-v3.conf`,
 		`net.core.default_qdisc = fq`,
 		`net.ipv4.tcp_congestion_control = bbr`,
 		`net.ipv4.tcp_fastopen = 3`,
-		`net.ipv4.tcp_mtu_probing = 1`,
+		`net.ipv4.tcp_mtu_probing = 0`,
+		`net.ipv4.tcp_base_mss = 1024`,
+		`net.ipv4.tcp_slow_start_after_idle = 0`,
+		`net.core.rmem_max = 33554432`,
+		`net.core.wmem_max = 33554432`,
 		`SYSCTL`,
 		`  sysctl --system >/dev/null 2>&1 || sysctl -p /etc/sysctl.d/99-filternet-v3.conf`,
-		`  echo "SYSCTL: BBR + fq + TCP Fast Open + MTU probing applied"`,
+		`  echo "SYSCTL: BBR + fq + TCP Fast Open + tcp_mtu_probing=0 applied"`,
 		`fi`,
 		`if [ "$FN_PIN_FASTLY" = "1" ] && [ -n "$FN_FASTLY_IP" ]; then`,
 		`  cp /etc/hosts "$FN_BACKUP_DIR/hosts.bak"`,

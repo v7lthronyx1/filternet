@@ -6,32 +6,20 @@ import (
 	"time"
 
 	"github.com/v7lthronyx1/filternet/pkg/filternet"
+	"github.com/v7lthronyx1/filternet/pkg/history"
 )
 
 const maxMonitorEvents = 50
 
-type MonitorEvent struct {
-	AtUTC      string   `json:"at_utc"`
-	ReportPath string   `json:"report_path"`
-	OldScore   int      `json:"old_score"`
-	NewScore   int      `json:"new_score"`
-	OldVerdict string   `json:"old_verdict"`
-	NewVerdict string   `json:"new_verdict"`
-	Added      []string `json:"added,omitempty"`
-	Cleared    []string `json:"cleared,omitempty"`
-	Gained     []string `json:"gained,omitempty"`
-	Lost       []string `json:"lost,omitempty"`
-}
-
 type MonitorState struct {
-	Active      bool           `json:"active"`
-	IntervalMin int            `json:"interval_min"`
-	Running     bool           `json:"running"`
-	Runs        int            `json:"runs"`
-	LastUTC     string         `json:"last_utc,omitempty"`
-	NextUTC     string         `json:"next_utc,omitempty"`
-	LastError   string         `json:"last_error,omitempty"`
-	Events      []MonitorEvent `json:"events"`
+	Active      bool            `json:"active"`
+	IntervalMin int             `json:"interval_min"`
+	Running     bool            `json:"running"`
+	Runs        int             `json:"runs"`
+	LastUTC     string          `json:"last_utc,omitempty"`
+	NextUTC     string          `json:"next_utc,omitempty"`
+	LastError   string          `json:"last_error,omitempty"`
+	Events      []history.Event `json:"events"`
 }
 
 type monitor struct {
@@ -40,20 +28,11 @@ type monitor struct {
 	prev   *filternet.Report
 }
 
-func notableChange(d filternet.ReportDiff) bool {
-	delta := d.ScoreDelta
-	if delta < 0 {
-		delta = -delta
-	}
-	return d.OldVerdict != d.NewVerdict || delta >= 15 ||
-		len(d.AddedFingerprints) > 0 || len(d.ClearedFingerprints) > 0
-}
-
 func (s *Server) monitorSnapshot() MonitorState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.mon.state
-	st.Events = append([]MonitorEvent{}, st.Events...)
+	st.Events = append([]history.Event{}, st.Events...)
 	return st
 }
 
@@ -119,17 +98,10 @@ func (s *Server) monitorOnce(ctx context.Context, scan ScanSettings) {
 	}
 	s.mon.state.Runs++
 	s.mon.state.LastUTC = res.Report.GeneratedAtUTC
-	if s.mon.prev != nil {
-		if d := filternet.CompareReports(s.mon.prev, res.Report); notableChange(d) {
-			ev := MonitorEvent{
-				AtUTC: res.Report.GeneratedAtUTC, ReportPath: res.JSONPath,
-				OldScore: d.OldScore, NewScore: d.NewScore, OldVerdict: d.OldVerdict, NewVerdict: d.NewVerdict,
-				Added: d.AddedFingerprints, Cleared: d.ClearedFingerprints, Gained: d.GainedEvasions, Lost: d.LostEvasions,
-			}
-			s.mon.state.Events = append([]MonitorEvent{ev}, s.mon.state.Events...)
-			if len(s.mon.state.Events) > maxMonitorEvents {
-				s.mon.state.Events = s.mon.state.Events[:maxMonitorEvents]
-			}
+	if ev, ok := history.Changed(s.mon.prev, res.Report, res.JSONPath); ok {
+		s.mon.state.Events = append([]history.Event{ev}, s.mon.state.Events...)
+		if len(s.mon.state.Events) > maxMonitorEvents {
+			s.mon.state.Events = s.mon.state.Events[:maxMonitorEvents]
 		}
 	}
 	s.mon.prev = res.Report

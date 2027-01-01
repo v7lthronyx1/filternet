@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -34,7 +32,7 @@ func (s *Server) runScan(parent context.Context, cfg ScanSettings, lang string, 
 		s.mu.Unlock()
 		return nil, errScanBusy
 	}
-	ctx, cancel := context.WithTimeout(parent, 120*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 160*time.Second)
 	s.scanCancel = cancel
 	s.scanBusy = true
 	s.mu.Unlock()
@@ -47,10 +45,10 @@ func (s *Server) runScan(parent context.Context, cfg ScanSettings, lang string, 
 	}()
 
 	region := filternet.NormalizeRegion(cfg.Region)
-	if err := os.MkdirAll(s.reportsDir, 0o700); err != nil {
+	base, err := s.reports.NewBase(region)
+	if err != nil {
 		return nil, err
 	}
-	base := filepath.Join(s.reportsDir, fmt.Sprintf("filternet-%s-%s", region, time.Now().UTC().Format("20060102-150405")))
 	htmlPath := ""
 	if keepHTML {
 		htmlPath = base + ".html"
@@ -249,7 +247,7 @@ func (s *Server) handleMonitor(w http.ResponseWriter, r *http.Request) {
 			s.stopMonitor()
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "monitor": s.monitorSnapshot(), "history": s.listHistory()})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "monitor": s.monitorSnapshot(), "history": s.reports.List()})
 }
 
 func (s *Server) handleReportDelete(w http.ResponseWriter, r *http.Request) {
@@ -259,9 +257,25 @@ func (s *Server) handleReportDelete(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, 1<<16, &req) {
 		return
 	}
-	if err := s.deleteHistoryReport(req.Path); err != nil {
+	if err := s.reports.Delete(req.Path); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "history": s.listHistory()})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "history": s.reports.List()})
+}
+
+func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
+	force := r.Method == http.MethodPost
+	if s.currentSettings().NoUpdateCheck && !force {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": false})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	info, err := s.updates.Check(ctx, force)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": filternet.CompactNetErr(err)})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": true, "update": info})
 }

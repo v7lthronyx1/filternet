@@ -19,6 +19,7 @@ const (
 	LinkOK            = "ok"
 	LinkLossy         = "lossy"
 	LinkNeedsFragment = "needs_fragment"
+	LinkQuotaFrozen   = "quota_frozen"
 	LinkTLSBlocked    = "tls_blocked"
 	LinkTimeout       = "timeout"
 	LinkRefused       = "refused"
@@ -165,7 +166,7 @@ func resolveLinkHost(ctx context.Context, pn *filternet.ProbeNet, host string) s
 		if v4 := ip.To4(); v4 != nil {
 			return v4.String()
 		}
-		return ""
+		return ip.String()
 	}
 	if ip := filternet.ResolveDoHA(ctx, pn, host); ip != "" {
 		return ip
@@ -176,12 +177,16 @@ func resolveLinkHost(ctx context.Context, pn *filternet.ProbeNet, host string) s
 	if err != nil {
 		return ""
 	}
+	var v6 string
 	for _, a := range addrs {
 		if v4 := a.IP.To4(); v4 != nil && !v4.IsPrivate() && !v4.IsLoopback() {
 			return v4.String()
 		}
+		if v6 == "" && a.IP.To4() == nil && !a.IP.IsLoopback() && !a.IP.IsLinkLocalUnicast() && !a.IP.IsPrivate() {
+			v6 = a.IP.String()
+		}
 	}
-	return ""
+	return v6
 }
 
 func tlsAnswered(outcome string) bool {
@@ -196,10 +201,6 @@ func probeLink(ctx context.Context, pn *filternet.ProbeNet, idx int, raw string)
 		return res
 	}
 	if ep.Protocol == "wireguard" || (ep.UDP && (ep.obfs || ep.Transport == "kcp")) {
-		res.Status = LinkUntestable
-		return res
-	}
-	if ip := net.ParseIP(ep.Host); ip != nil && ip.To4() == nil {
 		res.Status = LinkUntestable
 		return res
 	}
@@ -241,6 +242,12 @@ func probeLink(ctx context.Context, pn *filternet.ProbeNet, idx int, raw string)
 				res.Status = LinkNeedsFragment
 				res.TLSMs = f.TLSMs
 			}
+			return res
+		}
+		smallOK, largeOK, qOut, _, _ := filternet.ProbeTLSPayloadSizes(ctx, pn, ip, ep.Port, sni, 6144, 2500*time.Millisecond)
+		if smallOK && !largeOK && qOut == "POST_HANDSHAKE_FROZEN" {
+			res.Status = LinkQuotaFrozen
+			res.TLSOutcome = qOut
 			return res
 		}
 	}
